@@ -9,6 +9,22 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
+TARGETS = {3819: "冬刺草", 250946: "修补药水"}
+VALID_STATUSES = {"ok", "empty", "timeout", "auction_house_closed", "api_error"}
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    item_id: int
+    item_name: str
+    collected_at: int
+    source: str
+    status: str
+    unit_price_copper: int | None
+    available_quantity: int | None
+    error_message: str | None
+
+
 @dataclass(frozen=True)
 class Token:
     kind: str
@@ -154,3 +170,68 @@ def parse_saved_variables(text: str) -> dict[object, object]:
     if not isinstance(value, dict):
         raise ValueError("AlchemyAdvisorDB must be a table")
     return value
+
+
+def _positive_integer(value: object, field_name: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise ValueError(f"{field_name} must be a positive integer")
+    return value
+
+
+def validate_database(database: dict[object, object]) -> list[Snapshot]:
+    """Validate schema v1 and return the exact configured item snapshots."""
+    if database.get("schema_version") != 1:
+        raise ValueError("unsupported schema_version")
+    raw_snapshots = database.get("snapshots")
+    if not isinstance(raw_snapshots, dict):
+        raise ValueError("snapshots must be a table")
+
+    unknown_ids = set(raw_snapshots) - set(TARGETS)
+    if unknown_ids:
+        raise ValueError(f"unexpected item IDs: {sorted(unknown_ids)!r}")
+    missing_ids = set(TARGETS) - set(raw_snapshots)
+    if missing_ids:
+        raise ValueError(f"missing target snapshots: {sorted(missing_ids)!r}")
+
+    snapshots: list[Snapshot] = []
+    for item_id in sorted(TARGETS):
+        raw_snapshot = raw_snapshots[item_id]
+        if not isinstance(raw_snapshot, dict):
+            raise ValueError(f"snapshot {item_id} must be a table")
+        if raw_snapshot.get("item_id") != item_id:
+            raise ValueError(f"snapshot {item_id} has a mismatched item_id")
+        if raw_snapshot.get("item_name") != TARGETS[item_id]:
+            raise ValueError(f"snapshot {item_id} has an unexpected item_name")
+
+        collected_at = _positive_integer(raw_snapshot.get("collected_at"), "collected_at")
+        source = raw_snapshot.get("source")
+        if not isinstance(source, str) or not source:
+            raise ValueError("source must be a non-empty string")
+        status = raw_snapshot.get("status")
+        if status not in VALID_STATUSES:
+            raise ValueError(f"unsupported snapshot status {status!r}")
+
+        price = raw_snapshot.get("unit_price_copper")
+        quantity = raw_snapshot.get("available_quantity")
+        if status == "ok":
+            price = _positive_integer(price, "unit_price_copper")
+            quantity = _positive_integer(quantity, "available_quantity")
+        elif price is not None or quantity is not None:
+            raise ValueError(f"non-ok snapshot {item_id} must not include price or quantity")
+
+        error_message = raw_snapshot.get("error_message")
+        if error_message is not None and not isinstance(error_message, str):
+            raise ValueError("error_message must be a string or nil")
+        snapshots.append(
+            Snapshot(
+                item_id=item_id,
+                item_name=TARGETS[item_id],
+                collected_at=collected_at,
+                source=source,
+                status=status,
+                unit_price_copper=price,
+                available_quantity=quantity,
+                error_message=error_message,
+            )
+        )
+    return snapshots
