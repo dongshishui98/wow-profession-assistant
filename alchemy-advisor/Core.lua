@@ -109,4 +109,5 @@ function Core.timeout_current(db, collected_at)
   return next_item
 end
 
+_G.AlchemyAdvisorCore = Core
 return Core

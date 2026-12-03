@@ -5,6 +5,18 @@ local Core = require("Core")
 local Adapter = require("WowAdapter")
 local Entry = require("WowEntry")
 
+test("core exports itself for sequential WoW file loading", function()
+  assert_equal(Core, _G.AlchemyAdvisorCore)
+end)
+
+test("adapter exports itself for sequential WoW file loading", function()
+  assert_equal(Adapter, _G.AlchemyAdvisorAdapter)
+end)
+
+test("entry exports itself for sequential WoW file loading", function()
+  assert_equal(Entry, _G.AlchemyAdvisorEntry)
+end)
+
 test("ensure_db creates schema v1 and empty snapshots", function()
   local db = Core.ensure_db(nil)
 
@@ -167,6 +179,54 @@ test("entry forwards commodity results only for the active target", function()
   entry:on_event("COMMODITY_SEARCH_RESULTS_UPDATED", 3819)
 
   assert_equal(321, entry.platform.db.snapshots[3819].unit_price_copper)
+  assert_equal(250946, queried[2])
+end)
+
+test("adapter advances to the next target when the active query times out", function()
+  local queried = {}
+  local db = Core.ensure_db(nil)
+  local adapter = Adapter.new({
+    db = db,
+    now = function() return 800 end,
+    is_auction_house_open = function() return true end,
+    get_commodity_rows = function() return {} end,
+    api = {
+      MakeItemKey = function(item_id) return { itemID = item_id } end,
+      SendSearchQuery = function(item_key)
+        table.insert(queried, item_key.itemID)
+      end,
+    },
+  })
+
+  adapter:scan()
+  local handled = adapter:on_timeout(3819)
+
+  assert_equal(true, handled)
+  assert_equal("timeout", db.snapshots[3819].status)
+  assert_equal(250946, queried[2])
+end)
+
+test("entry forwards a query timeout event", function()
+  local queried = {}
+  local db = Core.ensure_db(nil)
+  local entry = Entry.new({
+    db = db,
+    now = function() return 900 end,
+    is_auction_house_open = function() return true end,
+    get_commodity_rows = function() return {} end,
+    api = {
+      MakeItemKey = function(item_id) return { itemID = item_id } end,
+      SendSearchQuery = function(item_key)
+        queried[#queried + 1] = item_key.itemID
+      end,
+    },
+  })
+
+  entry:scan()
+  local handled = entry:on_event("QUERY_TIMEOUT", 3819)
+
+  assert_equal(true, handled)
+  assert_equal("timeout", db.snapshots[3819].status)
   assert_equal(250946, queried[2])
 end)
 

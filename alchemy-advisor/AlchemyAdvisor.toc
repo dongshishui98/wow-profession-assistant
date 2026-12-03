@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: AlchemyAdvisor
+## Notes: Manually collect prices for Wintersbite and Restorative Potion.
+## Notes-zhCN: 手动采集冬刺草和修补药水的拍卖行价格。
+## Author: Codex
+## Version: 0.1.0
+## SavedVariables: AlchemyAdvisorDB
+
+Core.lua
+WowAdapter.lua
+WowEntry.lua
+Addon.lua

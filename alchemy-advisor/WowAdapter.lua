@@ -1,4 +1,4 @@
-local Core = require("Core")
+local Core = _G.AlchemyAdvisorCore or require("Core")
 
 local Adapter = {}
 Adapter.__index = Adapter
@@ -55,8 +55,23 @@ function Adapter:on_search_results(item_id, rows)
   return true
 end
 
+function Adapter:on_timeout(item_id)
+  local scan = self.environment.db.scan
+  local current = scan and Core.TARGETS[scan.index]
+  if not current or current.id ~= item_id then
+    return false
+  end
+
+  local next_item = Core.timeout_current(self.environment.db, self.environment.now())
+  if next_item then
+    self:send_query(next_item)
+  end
+  return true
+end
+
 function Adapter:on_auction_house_closed()
   Core.abort_scan(self.environment.db, "auction_house_closed", self.environment.now())
 end
 
+_G.AlchemyAdvisorAdapter = Adapter
 return Adapter
