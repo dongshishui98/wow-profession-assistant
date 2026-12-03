@@ -2,6 +2,7 @@ package.path = "./alchemy-advisor/?.lua;./alchemy-advisor/tests/?.lua;" .. packa
 
 require("test_runner")
 local Core = require("Core")
+local Adapter = require("WowAdapter")
 
 test("ensure_db creates schema v1 and empty snapshots", function()
   local db = Core.ensure_db(nil)
@@ -69,6 +70,61 @@ test("abort_scan marks every unfinished item and clears the active scan", functi
   assert_equal("auction_house_closed", db.snapshots[3819].status)
   assert_equal("auction_house_closed", db.snapshots[250946].status)
   assert_equal(nil, db.scan)
+end)
+
+test("adapter sends one query for the first target without trade calls", function()
+  local calls = {}
+  local adapter = Adapter.new({
+    db = Core.ensure_db(nil),
+    is_auction_house_open = function() return true end,
+    now = function() return 300 end,
+    api = {
+      MakeItemKey = function(id)
+        calls.make_key = id
+        return { itemID = id }
+      end,
+      SendSearchQuery = function(key)
+        calls.search_key = key
+      end,
+    },
+  })
+
+  assert_equal(true, adapter:scan())
+  assert_equal(3819, calls.make_key)
+  assert_equal(3819, calls.search_key.itemID)
+end)
+
+test("adapter records matching results and sends only the next target query", function()
+  local queried_ids = {}
+  local adapter = Adapter.new({
+    db = Core.ensure_db(nil),
+    is_auction_house_open = function() return true end,
+    now = function() return 400 end,
+    api = {
+      MakeItemKey = function(id) return { itemID = id } end,
+      SendSearchQuery = function(key) queried_ids[#queried_ids + 1] = key.itemID end,
+    },
+  })
+
+  adapter:scan()
+  local accepted = adapter:on_search_results(3819, {
+    { unit_price_copper = 200, quantity = 4 },
+  })
+
+  assert_equal(true, accepted)
+  assert_equal(200, adapter.environment.db.snapshots[3819].unit_price_copper)
+  assert_equal(2, #queried_ids)
+  assert_equal(250946, queried_ids[2])
+end)
+
+test("timeout_current records timeout and advances to the second target", function()
+  local db = Core.ensure_db(nil)
+  Core.start_scan(db, { api_available = true, auction_house_open = true })
+  local next_item = Core.timeout_current(db, 500)
+
+  assert_equal("timeout", db.snapshots[3819].status)
+  assert_equal(nil, db.snapshots[3819].unit_price_copper)
+  assert_equal(250946, next_item.id)
 end)
 
 finish()

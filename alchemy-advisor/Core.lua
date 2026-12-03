@@ -85,4 +85,28 @@ function Core.abort_scan(db, reason, collected_at)
   db.scan = nil
 end
 
+function Core.timeout_current(db, collected_at)
+  local current = db.scan and Core.TARGETS[db.scan.index]
+  if not current then
+    return nil
+  end
+
+  db.snapshots[current.id] = {
+    item_id = current.id,
+    item_name = current.name,
+    collected_at = collected_at,
+    source = "C_AuctionHouse",
+    status = "timeout",
+    unit_price_copper = nil,
+    available_quantity = nil,
+    error_message = nil,
+  }
+  db.scan.index = db.scan.index + 1
+  local next_item = Core.TARGETS[db.scan.index]
+  if not next_item then
+    db.scan = nil
+  end
+  return next_item
+end
+
 return Core
