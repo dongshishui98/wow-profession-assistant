@@ -107,6 +107,30 @@ test("adapter sends one query for the first target without trade calls", functio
   assert_equal(3819, calls.search_key.itemID)
 end)
 
+test("adapter uses the current database when saved variables replace the initial table", function()
+  local initial_db = Core.ensure_db(nil)
+  local current_db = initial_db
+  local queried_ids = {}
+  local adapter = Adapter.new({
+    db = initial_db,
+    get_db = function() return current_db end,
+    is_auction_house_open = function() return true end,
+    now = function() return 350 end,
+    api = {
+      MakeItemKey = function(id) return { itemID = id } end,
+      SendSearchQuery = function(key) queried_ids[#queried_ids + 1] = key.itemID end,
+    },
+  })
+
+  current_db = Core.ensure_db(nil)
+  adapter:scan()
+  adapter:on_search_results(3819, { { unit_price_copper = 123, quantity = 2 } })
+
+  assert_equal(123, current_db.snapshots[3819].unit_price_copper)
+  assert_equal(nil, initial_db.snapshots[3819])
+  assert_equal(250946, queried_ids[2])
+end)
+
 test("adapter records matching results and sends only the next target query", function()
   local queried_ids = {}
   local adapter = Adapter.new({

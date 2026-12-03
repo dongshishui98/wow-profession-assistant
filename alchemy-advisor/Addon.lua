@@ -42,6 +42,10 @@ local query_token = 0
 
 entry = AlchemyAdvisorEntry.new({
   db = AlchemyAdvisorDB,
+  get_db = function()
+    AlchemyAdvisorDB = AlchemyAdvisorCore.ensure_db(AlchemyAdvisorDB)
+    return AlchemyAdvisorDB
+  end,
   now = now,
   is_auction_house_open = is_auction_house_open,
   get_commodity_rows = commodity_rows,
