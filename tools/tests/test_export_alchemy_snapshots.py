@@ -1,7 +1,14 @@
+import csv
+import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
-from tools.export_alchemy_snapshots import parse_saved_variables, validate_database
+from tools.export_alchemy_snapshots import (
+    export_snapshots,
+    parse_saved_variables,
+    validate_database,
+)
 
 
 class ParseSavedVariablesTests(unittest.TestCase):
@@ -34,6 +41,85 @@ class ValidateDatabaseTests(unittest.TestCase):
             self.load_database("malformed.lua")
         with self.assertRaisesRegex(ValueError, "schema_version"):
             validate_database(self.load_database("wrong_schema.lua"))
+
+
+class ExportSnapshotsTests(unittest.TestCase):
+    fixtures_dir = Path(__file__).parent / "fixtures"
+
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.output_dir = Path(self.temporary_directory.name)
+        database = parse_saved_variables(
+            (self.fixtures_dir / "valid.lua").read_text(encoding="utf-8")
+        )
+        self.snapshots = validate_database(database)
+        self.imported_at = datetime(2024, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
+
+    def tearDown(self):
+        self.temporary_directory.cleanup()
+
+    def data_rows(self, path: Path):
+        with path.open("r", encoding="utf-8", newline="") as handle:
+            return list(csv.DictReader(handle))
+
+    def test_export_writes_two_rows_to_latest_and_history(self):
+        result = export_snapshots(
+            self.snapshots,
+            self.output_dir,
+            "wow-infinite",
+            "unknown",
+            self.imported_at,
+        )
+
+        self.assertEqual(2, len(self.data_rows(result.latest_path)))
+        self.assertEqual(2, len(self.data_rows(result.history_path)))
+        self.assertEqual("3819", self.data_rows(result.latest_path)[0]["item_id"])
+
+    def test_repeat_import_does_not_append_history(self):
+        export_snapshots(
+            self.snapshots, self.output_dir, "wow-infinite", "unknown", self.imported_at
+        )
+        result = export_snapshots(
+            self.snapshots, self.output_dir, "wow-infinite", "unknown", self.imported_at
+        )
+
+        self.assertEqual(2, len(self.data_rows(result.history_path)))
+
+    def test_new_snapshot_replaces_latest_and_appends_history(self):
+        export_snapshots(
+            self.snapshots, self.output_dir, "wow-infinite", "unknown", self.imported_at
+        )
+        newer_database = parse_saved_variables(
+            (self.fixtures_dir / "valid.lua")
+            .read_text(encoding="utf-8")
+            .replace("1700000000", "1700000100")
+            .replace("12345", "9999")
+            .replace("1700000001", "1700000101")
+        )
+        newer_snapshots = validate_database(newer_database)
+        result = export_snapshots(
+            newer_snapshots, self.output_dir, "wow-infinite", "unknown", self.imported_at
+        )
+
+        self.assertEqual(2, len(self.data_rows(result.latest_path)))
+        self.assertEqual("9999", self.data_rows(result.latest_path)[0]["unit_price_copper"])
+        self.assertEqual(4, len(self.data_rows(result.history_path)))
+
+    def test_invalid_existing_history_does_not_replace_latest(self):
+        result = export_snapshots(
+            self.snapshots, self.output_dir, "wow-infinite", "unknown", self.imported_at
+        )
+        latest_before = result.latest_path.read_bytes()
+        result.history_path.write_text("bad,header\n", encoding="utf-8")
+        history_before = result.history_path.read_bytes()
+
+        with self.assertRaisesRegex(ValueError, "history CSV header"):
+            export_snapshots(
+                self.snapshots, self.output_dir, "wow-infinite", "unknown", self.imported_at
+            )
+
+        self.assertEqual(latest_before, result.latest_path.read_bytes())
+        self.assertEqual(history_before, result.history_path.read_bytes())
 
 
 if __name__ == "__main__":

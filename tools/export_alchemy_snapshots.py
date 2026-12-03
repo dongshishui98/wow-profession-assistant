@@ -6,7 +6,12 @@ loads or executes the supplied file.
 
 from __future__ import annotations
 
+import csv
+import os
+import tempfile
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
 
 
 TARGETS = {3819: "冬刺草", 250946: "修补药水"}
@@ -23,6 +28,27 @@ class Snapshot:
     unit_price_copper: int | None
     available_quantity: int | None
     error_message: str | None
+
+
+@dataclass(frozen=True)
+class ExportResult:
+    latest_path: Path
+    history_path: Path
+
+
+CSV_COLUMNS = (
+    "client",
+    "market",
+    "imported_at_utc",
+    "item_id",
+    "item_name",
+    "collected_at_utc",
+    "status",
+    "unit_price_copper",
+    "available_quantity",
+    "source",
+    "error_message",
+)
 
 
 @dataclass(frozen=True)
@@ -235,3 +261,99 @@ def validate_database(database: dict[object, object]) -> list[Snapshot]:
             )
         )
     return snapshots
+
+
+def _utc_timestamp(timestamp: int) -> str:
+    return datetime.fromtimestamp(timestamp, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _row_from_snapshot(
+    snapshot: Snapshot, client: str, market: str, imported_at: datetime
+) -> dict[str, str]:
+    return {
+        "client": client,
+        "market": market,
+        "imported_at_utc": imported_at.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "item_id": str(snapshot.item_id),
+        "item_name": snapshot.item_name,
+        "collected_at_utc": _utc_timestamp(snapshot.collected_at),
+        "status": snapshot.status,
+        "unit_price_copper": "" if snapshot.unit_price_copper is None else str(snapshot.unit_price_copper),
+        "available_quantity": "" if snapshot.available_quantity is None else str(snapshot.available_quantity),
+        "source": snapshot.source,
+        "error_message": "" if snapshot.error_message is None else snapshot.error_message,
+    }
+
+
+def history_key(row: dict[str, str]) -> tuple[str, ...]:
+    return tuple(
+        row[column]
+        for column in (
+            "client",
+            "market",
+            "item_id",
+            "collected_at_utc",
+            "status",
+            "unit_price_copper",
+            "available_quantity",
+            "source",
+            "error_message",
+        )
+    )
+
+
+def _read_history(path: Path) -> list[dict[str, str]]:
+    if not path.exists():
+        return []
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if tuple(reader.fieldnames or ()) != CSV_COLUMNS:
+            raise ValueError("history CSV header does not match the expected schema")
+        return [dict(row) for row in reader]
+
+
+def _write_csv_atomically(path: Path, rows: list[dict[str, str]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="", dir=path.parent, delete=False
+        ) as handle:
+            temporary_path = handle.name
+            writer = csv.DictWriter(handle, fieldnames=CSV_COLUMNS, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(rows)
+        os.replace(temporary_path, path)
+        temporary_path = None
+    finally:
+        if temporary_path and os.path.exists(temporary_path):
+            os.unlink(temporary_path)
+
+
+def export_snapshots(
+    snapshots: list[Snapshot],
+    output_dir: Path,
+    client: str,
+    market: str,
+    imported_at: datetime | None = None,
+) -> ExportResult:
+    """Write a current two-item file and a de-duplicated history file."""
+    if not client or not market:
+        raise ValueError("client and market must be non-empty")
+    if {snapshot.item_id for snapshot in snapshots} != set(TARGETS):
+        raise ValueError("export requires the exact configured target snapshots")
+
+    imported_at = imported_at or datetime.now(timezone.utc)
+    latest_rows = [
+        _row_from_snapshot(snapshot, client, market, imported_at)
+        for snapshot in sorted(snapshots, key=lambda value: value.item_id)
+    ]
+    latest_path = output_dir / "alchemy_advisor_latest.csv"
+    history_path = output_dir / "alchemy_advisor_history.csv"
+    history_rows = _read_history(history_path)
+    known_keys = {history_key(row) for row in history_rows}
+    history_rows.extend(row for row in latest_rows if history_key(row) not in known_keys)
+
+    _write_csv_atomically(latest_path, latest_rows)
+    _write_csv_atomically(history_path, history_rows)
+    return ExportResult(latest_path=latest_path, history_path=history_path)
