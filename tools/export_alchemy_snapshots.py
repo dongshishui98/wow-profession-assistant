@@ -16,7 +16,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-TARGETS = {3819: "冬刺草", 250946: "修补药水"}
+TARGETS = {
+    3372: "铅瓶",
+    3819: "冬刺草",
+    4625: "火焰花",
+    250946: "修补药水",
+}
 VALID_STATUSES = {"ok", "empty", "timeout", "auction_house_closed", "api_error"}
 
 

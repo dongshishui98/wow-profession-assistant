@@ -28,10 +28,10 @@ class ValidateDatabaseTests(unittest.TestCase):
     def load_database(self, name: str):
         return parse_saved_variables((self.fixtures_dir / name).read_text(encoding="utf-8"))
 
-    def test_validate_database_accepts_only_the_two_targets(self):
+    def test_validate_database_accepts_only_the_four_targets(self):
         snapshots = validate_database(self.load_database("valid.lua"))
 
-        self.assertEqual([3819, 250946], [snapshot.item_id for snapshot in snapshots])
+        self.assertEqual([3372, 3819, 4625, 250946], [snapshot.item_id for snapshot in snapshots])
 
     def test_validate_database_rejects_an_unknown_item(self):
         with self.assertRaisesRegex(ValueError, "unexpected item"):
@@ -63,7 +63,7 @@ class ExportSnapshotsTests(unittest.TestCase):
         with path.open("r", encoding="utf-8", newline="") as handle:
             return list(csv.DictReader(handle))
 
-    def test_export_writes_two_rows_to_latest_and_history(self):
+    def test_export_writes_four_rows_to_latest_and_history(self):
         result = export_snapshots(
             self.snapshots,
             self.output_dir,
@@ -72,9 +72,9 @@ class ExportSnapshotsTests(unittest.TestCase):
             self.imported_at,
         )
 
-        self.assertEqual(2, len(self.data_rows(result.latest_path)))
-        self.assertEqual(2, len(self.data_rows(result.history_path)))
-        self.assertEqual("3819", self.data_rows(result.latest_path)[0]["item_id"])
+        self.assertEqual(4, len(self.data_rows(result.latest_path)))
+        self.assertEqual(4, len(self.data_rows(result.history_path)))
+        self.assertEqual("3372", self.data_rows(result.latest_path)[0]["item_id"])
 
     def test_repeat_import_does_not_append_history(self):
         export_snapshots(
@@ -84,7 +84,7 @@ class ExportSnapshotsTests(unittest.TestCase):
             self.snapshots, self.output_dir, "wow-infinite", "unknown", self.imported_at
         )
 
-        self.assertEqual(2, len(self.data_rows(result.history_path)))
+        self.assertEqual(4, len(self.data_rows(result.history_path)))
 
     def test_new_snapshot_replaces_latest_and_appends_history(self):
         export_snapshots(
@@ -102,9 +102,9 @@ class ExportSnapshotsTests(unittest.TestCase):
             newer_snapshots, self.output_dir, "wow-infinite", "unknown", self.imported_at
         )
 
-        self.assertEqual(2, len(self.data_rows(result.latest_path)))
-        self.assertEqual("9999", self.data_rows(result.latest_path)[0]["unit_price_copper"])
-        self.assertEqual(4, len(self.data_rows(result.history_path)))
+        self.assertEqual(4, len(self.data_rows(result.latest_path)))
+        self.assertEqual("9999", self.data_rows(result.latest_path)[1]["unit_price_copper"])
+        self.assertEqual(6, len(self.data_rows(result.history_path)))
 
     def test_invalid_existing_history_does_not_replace_latest(self):
         result = export_snapshots(
