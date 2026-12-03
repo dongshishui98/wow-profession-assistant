@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import csv
 import os
+import sys
 import tempfile
+import argparse
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -357,3 +359,27 @@ def export_snapshots(
     _write_csv_atomically(latest_path, latest_rows)
     _write_csv_atomically(history_path, history_rows)
     return ExportResult(latest_path=latest_path, history_path=history_path)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the importer command line interface."""
+    parser = argparse.ArgumentParser(description="Export AlchemyAdvisor snapshots to CSV.")
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--client", default="wow-infinite")
+    parser.add_argument("--market", default="unknown")
+    args = parser.parse_args(argv)
+    try:
+        database = parse_saved_variables(args.source.read_text(encoding="utf-8"))
+        snapshots = validate_database(database)
+        result = export_snapshots(snapshots, args.output_dir, args.client, args.market)
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"Import failed: {error}", file=sys.stderr)
+        return 2
+    print(f"Latest: {result.latest_path}")
+    print(f"History: {result.history_path}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

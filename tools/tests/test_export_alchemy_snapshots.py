@@ -6,6 +6,7 @@ from pathlib import Path
 
 from tools.export_alchemy_snapshots import (
     export_snapshots,
+    main,
     parse_saved_variables,
     validate_database,
 )
@@ -120,6 +121,48 @@ class ExportSnapshotsTests(unittest.TestCase):
 
         self.assertEqual(latest_before, result.latest_path.read_bytes())
         self.assertEqual(history_before, result.history_path.read_bytes())
+
+
+class CommandLineTests(unittest.TestCase):
+    fixtures_dir = Path(__file__).parent / "fixtures"
+
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.output_dir = Path(self.temporary_directory.name)
+
+    def tearDown(self):
+        self.temporary_directory.cleanup()
+
+    def test_main_uses_default_client_and_market(self):
+        exit_code = main(
+            [
+                "--source",
+                str(self.fixtures_dir / "valid.lua"),
+                "--output-dir",
+                str(self.output_dir),
+            ]
+        )
+
+        self.assertEqual(0, exit_code)
+        with (self.output_dir / "alchemy_advisor_latest.csv").open(
+            "r", encoding="utf-8", newline=""
+        ) as handle:
+            first_row = next(csv.DictReader(handle))
+        self.assertEqual("wow-infinite", first_row["client"])
+        self.assertEqual("unknown", first_row["market"])
+
+    def test_main_does_not_create_output_for_bad_input(self):
+        exit_code = main(
+            [
+                "--source",
+                str(self.fixtures_dir / "wrong_schema.lua"),
+                "--output-dir",
+                str(self.output_dir),
+            ]
+        )
+
+        self.assertEqual(2, exit_code)
+        self.assertFalse((self.output_dir / "alchemy_advisor_latest.csv").exists())
 
 
 if __name__ == "__main__":

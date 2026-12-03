@@ -14,3 +14,13 @@
 1. 备份现有 AddOns 与 SavedVariables。
 2. 确认 Auctionator、`Auctionator: Price History & Trends` 和板条箱工具正常。
 3. 只在用户明确同意后，将整个 `AlchemyAdvisor` 目录复制进无限客户端的 `Interface\\AddOns`。
+
+## 离线 CSV 导出
+
+阶段二工具只读取明确指定的 `AlchemyAdvisor.lua`，不会读取 Auctionator、`Auctionator: Price History & Trends`、`WuxianCommerce` 或其他 SavedVariables 文件，也不会执行输入中的 Lua 文本。
+
+```powershell
+py -3 tools/export_alchemy_snapshots.py --source "D:\\path\\to\\AlchemyAdvisor.lua" --output-dir "C:\\Users\\Administrator\\Documents\\Obsidian Vault\\游戏\\魔兽世界：无限\\07-炼金经营决策助手\\data"
+```
+
+成功时生成 `alchemy_advisor_latest.csv`（当前两项快照）和 `alchemy_advisor_history.csv`（去重历史）。默认写入 `client=wow-infinite`、`market=unknown`；可用 `--client` 与 `--market` 显式覆盖。导入失败时不会产生或覆盖 CSV。
