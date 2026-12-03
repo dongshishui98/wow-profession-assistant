@@ -55,4 +55,8 @@ function Adapter:on_search_results(item_id, rows)
   return true
 end
 
+function Adapter:on_auction_house_closed()
+  Core.abort_scan(self.environment.db, "auction_house_closed", self.environment.now())
+end
+
 return Adapter

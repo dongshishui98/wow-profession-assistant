@@ -3,6 +3,7 @@ package.path = "./alchemy-advisor/?.lua;./alchemy-advisor/tests/?.lua;" .. packa
 require("test_runner")
 local Core = require("Core")
 local Adapter = require("WowAdapter")
+local Entry = require("WowEntry")
 
 test("ensure_db creates schema v1 and empty snapshots", function()
   local db = Core.ensure_db(nil)
@@ -125,6 +126,48 @@ test("timeout_current records timeout and advances to the second target", functi
   assert_equal("timeout", db.snapshots[3819].status)
   assert_equal(nil, db.snapshots[3819].unit_price_copper)
   assert_equal(250946, next_item.id)
+end)
+
+test("adapter stops an active scan when the auction house closes", function()
+  local adapter = Adapter.new({
+    db = Core.ensure_db(nil),
+    is_auction_house_open = function() return true end,
+    now = function() return 600 end,
+    api = {
+      MakeItemKey = function(id) return { itemID = id } end,
+      SendSearchQuery = function() end,
+    },
+  })
+
+  adapter:scan()
+  adapter:on_auction_house_closed()
+
+  assert_equal("auction_house_closed", adapter.environment.db.snapshots[3819].status)
+  assert_equal("auction_house_closed", adapter.environment.db.snapshots[250946].status)
+  assert_equal(nil, adapter.environment.db.scan)
+end)
+
+test("entry forwards commodity results only for the active target", function()
+  local queried = {}
+  local entry = Entry.new({
+    db = Core.ensure_db(nil),
+    is_auction_house_open = function() return true end,
+    now = function() return 700 end,
+    api = {
+      MakeItemKey = function(id) return { itemID = id } end,
+      SendSearchQuery = function(key) queried[#queried + 1] = key.itemID end,
+    },
+    get_commodity_rows = function(item_id)
+      if item_id == 3819 then return { { unit_price_copper = 321, quantity = 2 } } end
+      return {}
+    end,
+  })
+
+  entry:scan()
+  entry:on_event("COMMODITY_SEARCH_RESULTS_UPDATED", 3819)
+
+  assert_equal(321, entry.platform.db.snapshots[3819].unit_price_copper)
+  assert_equal(250946, queried[2])
 end)
 
 finish()
