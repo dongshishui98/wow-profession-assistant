@@ -1,6 +1,6 @@
 ## AlchemyAdvisor 原型
 
-此原型只在玩家打开拍卖行后执行 `/alchemyadvisor scan`，按顺序查询冬刺草（3819）和修补药水（250946）。它只写入自身账户级 `AlchemyAdvisorDB`；不读取或改写 Auctionator、`Auctionator: Price History & Trends`、`WuxianCommerce` 或板条箱网页工具的数据。
+此原型只在玩家打开拍卖行后执行 `/alchemyadvisor scan`，按顺序查询冬刺草（3819）、修补药水（250946）、火焰花（4625）和铅瓶（3372）。它只写入自身账户级 `AlchemyAdvisorDB`；不读取或改写 Auctionator、`Auctionator: Price History & Trends`、`WuxianCommerce` 或板条箱网页工具的数据。
 
 ## 当前限制
 
@@ -23,4 +23,14 @@
 py -3 tools/export_alchemy_snapshots.py --source "D:\\path\\to\\AlchemyAdvisor.lua" --output-dir "C:\\Users\\Administrator\\Documents\\Obsidian Vault\\游戏\\魔兽世界：无限\\07-炼金经营决策助手\\data"
 ```
 
-成功时生成 `alchemy_advisor_latest.csv`（当前两项快照）和 `alchemy_advisor_history.csv`（去重历史）。默认写入 `client=wow-infinite`、`market=unknown`；可用 `--client` 与 `--market` 显式覆盖。导入失败时不会产生或覆盖 CSV。
+成功时生成 `alchemy_advisor_latest.csv`（当前四项快照）和 `alchemy_advisor_history.csv`（去重历史）。默认写入 `client=wow-infinite`、`market=unknown`；可用 `--client` 与 `--market` 显式覆盖。导入失败时不会产生或覆盖 CSV。
+
+## 初版利润计算
+
+在完成四项导入后，使用最新快照计算修补药水的材料成本、默认 5% 拍卖行手续费、税后利润和利润率：
+
+```powershell
+py -3 tools/calculate_alchemy_profit.py --input-dir "C:\path\to\data"
+```
+
+结果写入 `alchemy_profit_latest.csv`，并保留四项输入单价和费率以供复算。当前初版仍使用拍卖行铅瓶价；商人固定价格来源将作为后续独立功能实现。
