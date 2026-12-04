@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: AlchemyAdvisorProbe
+## Notes: Read-only compatibility probe for Auctionator and AlaTradeSkill.
+## Notes-zhCN: Auctionator 与 AlaTradeSkill 的只读兼容性探针。
+## Author: Codex
+## Version: 0.1.0
+## OptionalDeps: Auctionator, alaTradeSkill
+## SavedVariables: AlchemyAdvisorProbeDB
+
+Core.lua
+WowAdapter.lua
+WowEntry.lua
+Addon.lua
