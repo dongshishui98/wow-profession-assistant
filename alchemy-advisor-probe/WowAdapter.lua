@@ -116,7 +116,7 @@ function Adapter:capture_open_profession_recipes()
   return result
 end
 
-function Adapter:capture_backpack_inventory()
+function Adapter:capture_container_inventory(source, container_ids)
   local environment = self.environment
   local api = environment.container
   if type(api) ~= "table"
@@ -125,7 +125,6 @@ function Adapter:capture_backpack_inventory()
     return { status = "unavailable" }
   end
 
-  local container_ids = environment.backpack_container_ids or { 0, 1, 2, 3, 4 }
   local items = {}
   for _, bag_id in ipairs(container_ids) do
     local size_ok, slot_count = pcall(api.GetContainerNumSlots, bag_id)
@@ -150,7 +149,7 @@ function Adapter:capture_backpack_inventory()
   local result = Core.build_inventory_snapshot({
     owner_name = environment.player_name,
     realm = environment.realm,
-    source = "bags",
+    source = source,
     captured_at = environment.now(),
     items = items,
   })
@@ -161,6 +160,111 @@ function Adapter:capture_backpack_inventory()
   end
   result.item_kind_count = item_kind_count
   return result
+end
+
+function Adapter:capture_backpack_inventory()
+  return self:capture_container_inventory("bags", self.environment.backpack_container_ids or { 0, 1, 2, 3, 4 })
+end
+
+function Adapter:capture_character_bank_inventory()
+  local environment = self.environment
+  local bank_api = environment.bank
+  if type(bank_api) ~= "table"
+    or type(bank_api.FetchPurchasedBankTabData) ~= "function"
+    or environment.character_bank_type == nil then
+    return { status = "unavailable" }
+  end
+  local tabs_ok, tabs = pcall(bank_api.FetchPurchasedBankTabData, environment.character_bank_type)
+  if not tabs_ok or type(tabs) ~= "table" then
+    return { status = "incompatible" }
+  end
+  local available_ids = environment.bank_container_ids or {}
+  if #available_ids < #tabs then
+    return { status = "incompatible" }
+  end
+  local container_ids = {}
+  for index = 1, #tabs do
+    container_ids[index] = available_ids[index]
+  end
+  return self:capture_container_inventory("character_bank", container_ids)
+end
+
+function Adapter:check_character_bank()
+  local environment = self.environment
+  local api = environment.bank
+  if type(api) ~= "table"
+    or type(api.FetchPurchasedBankTabData) ~= "function"
+    or environment.character_bank_type == nil then
+    return { status = "unavailable" }
+  end
+  if type(environment.is_personal_bank_open) ~= "function"
+    or environment.is_personal_bank_open() ~= true then
+    return { status = "bank_not_open" }
+  end
+
+  local ok, tabs = pcall(api.FetchPurchasedBankTabData, environment.character_bank_type)
+  if not ok or type(tabs) ~= "table" then
+    return { status = "incompatible" }
+  end
+  return { status = "ok", tab_count = #tabs }
+end
+
+function Adapter:inspect_character_bank()
+  local environment = self.environment
+  local interaction_open = false
+  if type(environment.is_personal_bank_open) == "function" then
+    local interaction_ok, interaction_result = pcall(environment.is_personal_bank_open)
+    interaction_open = interaction_ok and interaction_result == true
+  end
+
+  local api = environment.bank
+  if type(api) ~= "table"
+    or type(api.FetchPurchasedBankTabData) ~= "function"
+    or environment.character_bank_type == nil then
+    return { interaction_open = interaction_open, bank_api_status = "unavailable" }
+  end
+
+  local ok, tabs = pcall(api.FetchPurchasedBankTabData, environment.character_bank_type)
+  if not ok or type(tabs) ~= "table" then
+    return { interaction_open = interaction_open, bank_api_status = "incompatible" }
+  end
+  return {
+    interaction_open = interaction_open,
+    bank_api_status = "ok",
+    tab_count = #tabs,
+  }
+end
+
+function Adapter:inspect_character_bank_containers()
+  local environment = self.environment
+  local bank_api = environment.bank
+  local container_api = environment.container
+  if type(bank_api) ~= "table"
+    or type(bank_api.FetchPurchasedBankTabData) ~= "function"
+    or environment.character_bank_type == nil
+    or type(container_api) ~= "table"
+    or type(container_api.GetContainerNumSlots) ~= "function" then
+    return { status = "unavailable" }
+  end
+
+  local tabs_ok, tabs = pcall(bank_api.FetchPurchasedBankTabData, environment.character_bank_type)
+  if not tabs_ok or type(tabs) ~= "table" then
+    return { status = "incompatible" }
+  end
+  local container_ids = environment.bank_container_ids or {}
+  if #container_ids < #tabs then
+    return { status = "incompatible" }
+  end
+
+  local slot_counts = {}
+  for index = 1, #tabs do
+    local slots_ok, slot_count = pcall(container_api.GetContainerNumSlots, container_ids[index])
+    if not slots_ok or type(slot_count) ~= "number" or slot_count < 0 then
+      return { status = "incompatible" }
+    end
+    slot_counts[index] = slot_count
+  end
+  return { status = "ok", tab_count = #tabs, slot_counts = slot_counts }
 end
 
 _G.AlchemyAdvisorProbeAdapter = Adapter

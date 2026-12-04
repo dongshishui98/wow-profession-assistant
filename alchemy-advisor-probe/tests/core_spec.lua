@@ -517,4 +517,103 @@ test("lists account inventory summaries without collecting from the viewer", fun
   assert_equal("AlchemyAdvisorProbe 库存摘要: owner=牧师-无限 source=bags itemKinds=1 at=1796400001", lines[1])
 end)
 
+test("checks public character bank tabs only while the bank is open", function()
+  local adapter = Adapter.new({
+    bank = {
+      FetchPurchasedBankTabData = function(bank_type)
+        assert_equal("character", bank_type)
+        return { { name = "材料" }, { name = "药剂" } }
+      end,
+    },
+    character_bank_type = "character",
+    is_personal_bank_open = function() return true end,
+  })
+
+  local result = adapter:check_character_bank()
+
+  assert_equal("ok", result.status)
+  assert_equal(2, result.tab_count)
+end)
+
+test("does not read character bank data when no bank is open", function()
+  local result = Adapter.new({
+    bank = { FetchPurchasedBankTabData = function() error("must not be called") end },
+    character_bank_type = "character",
+    is_personal_bank_open = function() return false end,
+  }):check_character_bank()
+
+  assert_equal("bank_not_open", result.status)
+end)
+
+test("diagnoses bank API availability separately from interaction state", function()
+  local result = Adapter.new({
+    bank = { FetchPurchasedBankTabData = function() return { {}, {}, {} } end },
+    character_bank_type = "character",
+    is_personal_bank_open = function() return false end,
+  }):inspect_character_bank()
+
+  assert_equal(false, result.interaction_open)
+  assert_equal("ok", result.bank_api_status)
+  assert_equal(3, result.tab_count)
+end)
+
+test("reads public slot counts for each purchased character bank tab", function()
+  local result = Adapter.new({
+    bank = { FetchPurchasedBankTabData = function() return { {}, {}, {} } end },
+    character_bank_type = "character",
+    bank_container_ids = { 50, 51, 52 },
+    container = {
+      GetContainerNumSlots = function(bag_id) return bag_id - 10 end,
+    },
+  }):inspect_character_bank_containers()
+
+  assert_equal("ok", result.status)
+  assert_equal(3, result.tab_count)
+  assert_equal(40, result.slot_counts[1])
+  assert_equal(42, result.slot_counts[3])
+end)
+
+test("keeps bags and character bank snapshots together for one character", function()
+  local db = {}
+  local bags = Core.build_inventory_snapshot({
+    owner_name = "牧师", realm = "无限", source = "bags", captured_at = 1,
+    items = { { item_id = 3819, quantity = 2 } },
+  })
+  local bank = Core.build_inventory_snapshot({
+    owner_name = "牧师", realm = "无限", source = "character_bank", captured_at = 2,
+    items = { { item_id = 3819, quantity = 5 } },
+  })
+
+  Core.store_inventory_snapshot(db, bags)
+  Core.store_inventory_snapshot(db, bank)
+
+  assert_equal(2, db.inventory_snapshots["牧师-无限"].sources.bags.items[3819].quantity)
+  assert_equal(5, db.inventory_snapshots["牧师-无限"].sources.character_bank.items[3819].quantity)
+end)
+
+test("captures purchased character bank tabs through public APIs", function()
+  local db = {}
+  local result = Adapter.new({
+    db = db,
+    player_name = "牧师",
+    realm = "无限",
+    now = function() return 1796400002 end,
+    bank = { FetchPurchasedBankTabData = function() return { {}, {} } end },
+    character_bank_type = "character",
+    bank_container_ids = { 50, 51 },
+    container = {
+      GetContainerNumSlots = function() return 2 end,
+      GetContainerItemInfo = function(bag_id, slot_id)
+        if bag_id == 50 and slot_id == 1 then return { itemID = 3819, stackCount = 3 } end
+        if bag_id == 51 and slot_id == 2 then return { itemID = 3819, stackCount = 4 } end
+        return nil
+      end,
+    },
+  }):capture_character_bank_inventory()
+
+  assert_equal("ok", result.status)
+  assert_equal("character_bank", result.snapshot.source)
+  assert_equal(7, db.inventory_snapshots["牧师-无限"].items[3819].quantity)
+end)
+
 finish()

@@ -106,16 +106,41 @@ function Core.store_inventory_snapshot(db, result)
   end
 
   db.inventory_snapshots = db.inventory_snapshots or {}
-  db.inventory_snapshots[result.snapshot.owner_key] = result.snapshot
+  local owner_key = result.snapshot.owner_key
+  local existing = db.inventory_snapshots[owner_key]
+  if existing and existing.sources then
+    existing.sources[result.snapshot.source] = result.snapshot
+  elseif existing and existing.items and existing.source ~= result.snapshot.source then
+    db.inventory_snapshots[owner_key] = {
+      owner_key = owner_key,
+      owner_name = result.snapshot.owner_name,
+      realm = result.snapshot.realm,
+      sources = {
+        [existing.source or "bags"] = existing,
+        [result.snapshot.source] = result.snapshot,
+      },
+    }
+  else
+    db.inventory_snapshots[owner_key] = result.snapshot
+  end
   return result
 end
 
 function Core.list_inventory_snapshots(db)
   local snapshots = {}
-  for _, snapshot in pairs((db and db.inventory_snapshots) or {}) do
-    snapshots[#snapshots + 1] = snapshot
+  for _, entry in pairs((db and db.inventory_snapshots) or {}) do
+    if entry.sources then
+      for _, snapshot in pairs(entry.sources) do
+        snapshots[#snapshots + 1] = snapshot
+      end
+    else
+      snapshots[#snapshots + 1] = entry
+    end
   end
   table.sort(snapshots, function(left, right)
+    if left.owner_key == right.owner_key then
+      return (left.source or "") < (right.source or "")
+    end
     return left.owner_key < right.owner_key
   end)
   return snapshots

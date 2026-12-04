@@ -18,8 +18,16 @@ function Addon.register(environment)
       entry:report_inventory()
     elseif message == "inventoryowners" then
       entry:report_inventory_owners()
+    elseif message == "bankstatus" then
+      entry:report_bank_status()
+    elseif message == "bankdiag" then
+      entry:report_bank_diagnostics()
+    elseif message == "bankslots" then
+      entry:report_bank_slots()
+    elseif message == "bankinventory" then
+      entry:report_bank_inventory()
     else
-      environment.print("AlchemyAdvisorProbe: 使用 sources、prices、recipes、recipeowners、inventory 或 inventoryowners")
+      environment.print("AlchemyAdvisorProbe: 使用 sources、prices、recipes、recipeowners、inventory、inventoryowners、bankstatus、bankdiag、bankslots 或 bankinventory")
     end
   end
 end
@@ -33,16 +41,35 @@ function Addon.register_wow_environment(wow)
   end
   local player_name = type(wow.UnitName) == "function" and wow.UnitName("player") or nil
   local realm = type(wow.GetRealmName) == "function" and wow.GetRealmName() or nil
+  local bank_container_ids = {}
+  local bag_index = wow.Enum and wow.Enum.BagIndex
+  if type(bag_index) == "table" then
+    for index = 1, 9 do
+      local bag_id = bag_index["CharacterBankTab_" .. index]
+      if type(bag_id) == "number" then
+        bank_container_ids[#bank_container_ids + 1] = bag_id
+      end
+    end
+  end
   Addon.register({
     db = get_db(),
     auctionator = wow.Auctionator,
+    bank = wow.C_Bank,
+    character_bank_type = wow.Enum and wow.Enum.BankType and wow.Enum.BankType.Character,
     c_addons = wow.C_AddOns,
     container = wow.C_Container,
     get_db = get_db,
     is_addon_loaded = wow.IsAddOnLoaded,
+    is_personal_bank_open = function()
+      local interaction = wow.C_PlayerInteractionManager
+      local interaction_type = wow.Enum and wow.Enum.PlayerInteractionType and wow.Enum.PlayerInteractionType.Banker
+      return interaction and interaction_type and type(interaction.IsInteractingWithNpcOfType) == "function"
+        and interaction.IsInteractingWithNpcOfType(interaction_type) == true
+    end,
     now = type(wow.time) == "function" and wow.time or function() return nil end,
     player_name = player_name,
     backpack_container_ids = { wow.BACKPACK_CONTAINER or 0, 1, 2, 3, 4 },
+    bank_container_ids = bank_container_ids,
     realm = realm,
     print = function(message) wow.print("|cff33ff99" .. message .. "|r") end,
     slash_commands = wow.globals or wow,

@@ -112,5 +112,55 @@ function Entry:report_inventory_owners()
   return snapshots
 end
 
+function Entry:report_bank_status()
+  local result = self.adapter:check_character_bank()
+  if result.status == "ok" then
+    self.print("AlchemyAdvisorProbe 个人银行: ok tabs=" .. result.tab_count)
+  else
+    self.print("AlchemyAdvisorProbe 个人银行: " .. result.status)
+  end
+  return result
+end
+
+function Entry:report_bank_diagnostics()
+  local result = self.adapter:inspect_character_bank()
+  self.print(
+    "AlchemyAdvisorProbe 银行诊断: interaction=" .. tostring(result.interaction_open)
+      .. " api=" .. result.bank_api_status
+      .. " tabs=" .. tostring(result.tab_count)
+  )
+  return result
+end
+
+function Entry:report_bank_slots()
+  local result = self.adapter:inspect_character_bank_containers()
+  if result.status == "ok" then
+    self.print(
+      "AlchemyAdvisorProbe 银行槽位: ok tabs=" .. result.tab_count
+        .. " slots=" .. table.concat(result.slot_counts, ",")
+    )
+  else
+    self.print("AlchemyAdvisorProbe 银行槽位: " .. result.status)
+  end
+  return result
+end
+
+function Entry:report_bank_inventory()
+  local result = self.adapter:capture_character_bank_inventory()
+  if result.status == "ok" then
+    self.print(
+      "AlchemyAdvisorProbe 个人银行快照: ok owner=" .. result.snapshot.owner_key
+        .. " itemKinds=" .. result.item_kind_count
+    )
+    for _, target in ipairs((_G.AlchemyAdvisorProbeCore or require("Core")).TARGETS) do
+      local item = result.snapshot.items[target.id]
+      self.print("AlchemyAdvisorProbe " .. target.name .. ": " .. tostring(item and item.quantity or 0))
+    end
+  else
+    self.print("AlchemyAdvisorProbe 个人银行快照: " .. result.status)
+  end
+  return result
+end
+
 _G.AlchemyAdvisorProbeEntry = Entry
 return Entry
