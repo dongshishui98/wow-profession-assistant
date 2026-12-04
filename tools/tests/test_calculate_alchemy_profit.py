@@ -63,6 +63,11 @@ class CalculateProfitTests(unittest.TestCase):
             self.assertEqual(1, len(rows))
             self.assertEqual("ok", rows[0]["status"])
             self.assertEqual("340", rows[0]["net_profit_copper"])
+            self.assertEqual("100", rows[0]["winter_price_copper"])
+            self.assertEqual("200", rows[0]["firebloom_price_copper"])
+            self.assertEqual("10", rows[0]["leaded_vial_price_copper"])
+            self.assertEqual("1000", rows[0]["potion_price_copper"])
+            self.assertEqual("0.05", rows[0]["fee_rate"])
 
     def test_main_rejects_an_invalid_fee_rate_without_writing_output(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

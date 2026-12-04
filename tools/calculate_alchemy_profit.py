@@ -15,6 +15,11 @@ PRODUCT_ID = 250946
 DEFAULT_FEE_RATE = Decimal("0.05")
 OUTPUT_COLUMNS = (
     "status",
+    "winter_price_copper",
+    "firebloom_price_copper",
+    "leaded_vial_price_copper",
+    "potion_price_copper",
+    "fee_rate",
     "material_cost_copper",
     "auction_fee_copper",
     "net_revenue_copper",
@@ -31,7 +36,7 @@ class ProfitResult:
     net_profit_copper: int | None
 
 
-def calculate_profit(rows, fee_rate=DEFAULT_FEE_RATE):
+def valid_prices(rows):
     prices = {}
     for row in rows:
         if row.get("status") != "ok":
@@ -43,6 +48,11 @@ def calculate_profit(rows, fee_rate=DEFAULT_FEE_RATE):
             continue
         if price > 0:
             prices[item_id] = price
+    return prices
+
+
+def calculate_profit(rows, fee_rate=DEFAULT_FEE_RATE):
+    prices = valid_prices(rows)
 
     required_ids = set(RECIPE) | {PRODUCT_ID}
     if not required_ids.issubset(prices):
@@ -63,6 +73,7 @@ def calculate_latest_file(input_dir: Path, fee_rate=DEFAULT_FEE_RATE) -> Path:
     with input_path.open("r", encoding="utf-8", newline="") as handle:
         rows = list(csv.DictReader(handle))
     result = calculate_profit(rows, fee_rate)
+    prices = valid_prices(rows)
     output_path = input_dir / "alchemy_profit_latest.csv"
     temporary_path = None
     try:
@@ -74,6 +85,11 @@ def calculate_latest_file(input_dir: Path, fee_rate=DEFAULT_FEE_RATE) -> Path:
             writer.writeheader()
             writer.writerow({
                 "status": result.status,
+                "winter_price_copper": prices.get(3819, ""),
+                "firebloom_price_copper": prices.get(4625, ""),
+                "leaded_vial_price_copper": prices.get(3372, ""),
+                "potion_price_copper": prices.get(PRODUCT_ID, ""),
+                "fee_rate": str(fee_rate),
                 "material_cost_copper": result.material_cost_copper or "",
                 "auction_fee_copper": result.auction_fee_copper or "",
                 "net_revenue_copper": result.net_revenue_copper or "",
