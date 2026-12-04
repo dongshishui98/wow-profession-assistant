@@ -73,5 +73,44 @@ function Entry:report_recipe_owners()
   return snapshots
 end
 
+function Entry:report_inventory()
+  local result = self.adapter:capture_backpack_inventory()
+  if result.status == "ok" then
+    self.print(
+      "AlchemyAdvisorProbe 背包快照: ok owner=" .. result.snapshot.owner_key
+        .. " itemKinds=" .. result.item_kind_count
+    )
+    for _, target in ipairs((_G.AlchemyAdvisorProbeCore or require("Core")).TARGETS) do
+      local item = result.snapshot.items[target.id]
+      self.print("AlchemyAdvisorProbe " .. target.name .. ": " .. tostring(item and item.quantity or 0))
+    end
+  else
+    self.print("AlchemyAdvisorProbe 背包快照: " .. result.status)
+  end
+  return result
+end
+
+function Entry:report_inventory_owners()
+  local snapshots = (_G.AlchemyAdvisorProbeCore or require("Core")).list_inventory_snapshots(self.adapter:get_db())
+  if #snapshots == 0 then
+    self.print("AlchemyAdvisorProbe 库存摘要: empty")
+    return snapshots
+  end
+
+  for _, snapshot in ipairs(snapshots) do
+    local item_kind_count = 0
+    for _ in pairs(snapshot.items or {}) do
+      item_kind_count = item_kind_count + 1
+    end
+    self.print(
+      "AlchemyAdvisorProbe 库存摘要: owner=" .. snapshot.owner_key
+        .. " source=" .. snapshot.source
+        .. " itemKinds=" .. item_kind_count
+        .. " at=" .. tostring(snapshot.captured_at)
+    )
+  end
+  return snapshots
+end
+
 _G.AlchemyAdvisorProbeEntry = Entry
 return Entry

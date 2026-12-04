@@ -14,8 +14,12 @@ function Addon.register(environment)
       entry:report_recipes()
     elseif message == "recipeowners" then
       entry:report_recipe_owners()
+    elseif message == "inventory" then
+      entry:report_inventory()
+    elseif message == "inventoryowners" then
+      entry:report_inventory_owners()
     else
-      environment.print("AlchemyAdvisorProbe: 使用 /alchemyadvisorprobe sources、prices、recipes 或 recipeowners")
+      environment.print("AlchemyAdvisorProbe: 使用 sources、prices、recipes、recipeowners、inventory 或 inventoryowners")
     end
   end
 end
@@ -33,10 +37,12 @@ function Addon.register_wow_environment(wow)
     db = get_db(),
     auctionator = wow.Auctionator,
     c_addons = wow.C_AddOns,
+    container = wow.C_Container,
     get_db = get_db,
     is_addon_loaded = wow.IsAddOnLoaded,
     now = type(wow.time) == "function" and wow.time or function() return nil end,
     player_name = player_name,
+    backpack_container_ids = { wow.BACKPACK_CONTAINER or 0, 1, 2, 3, 4 },
     realm = realm,
     print = function(message) wow.print("|cff33ff99" .. message .. "|r") end,
     slash_commands = wow.globals or wow,

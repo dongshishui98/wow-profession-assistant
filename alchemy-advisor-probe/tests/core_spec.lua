@@ -404,4 +404,117 @@ test("lists account recipe summaries without making the viewer a crafter", funct
   assert_equal("AlchemyAdvisorProbe 配方摘要: owner=牧师-无限 profession=炼金术 recipes=2 at=1796400000", lines[1])
 end)
 
+test("builds a character-owned inventory snapshot by combining item stacks", function()
+  local result = Core.build_inventory_snapshot({
+    owner_name = "牧师",
+    realm = "无限",
+    captured_at = 1796400001,
+    source = "bags",
+    items = {
+      { item_id = 3819, quantity = 3 },
+      { item_id = 3819, quantity = 2 },
+      { item_id = 250946, quantity = 1 },
+    },
+  })
+
+  assert_equal("ok", result.status)
+  assert_equal("牧师-无限", result.snapshot.owner_key)
+  assert_equal(5, result.snapshot.items[3819].quantity)
+  assert_equal(1, result.snapshot.items[250946].quantity)
+end)
+
+test("does not overwrite a successful inventory snapshot after an incompatible capture", function()
+  local db = {
+    inventory_snapshots = {
+      ["牧师-无限"] = { owner_key = "牧师-无限", captured_at = 1 },
+    },
+  }
+
+  Core.store_inventory_snapshot(db, { status = "incompatible" })
+
+  assert_equal(1, db.inventory_snapshots["牧师-无限"].captured_at)
+end)
+
+test("captures only occupied backpack slots through public container APIs", function()
+  local db = {}
+  local adapter = Adapter.new({
+    db = db,
+    player_name = "牧师",
+    realm = "无限",
+    now = function() return 1796400001 end,
+    backpack_container_ids = { 0, 1 },
+    container = {
+      GetContainerNumSlots = function(bag_id)
+        return bag_id == 0 and 2 or 1
+      end,
+      GetContainerItemInfo = function(bag_id, slot_id)
+        if bag_id == 0 and slot_id == 1 then return { itemID = 3819, stackCount = 3 } end
+        if bag_id == 1 and slot_id == 1 then return { itemID = 3819, stackCount = 2 } end
+        return nil
+      end,
+    },
+  })
+
+  local result = adapter:capture_backpack_inventory()
+
+  assert_equal("ok", result.status)
+  assert_equal(1, result.item_kind_count)
+  assert_equal(5, db.inventory_snapshots["牧师-无限"].items[3819].quantity)
+end)
+
+test("reports unavailable when public container APIs are absent", function()
+  local result = Adapter.new({ db = {} }):capture_backpack_inventory()
+
+  assert_equal("unavailable", result.status)
+end)
+
+test("routes the inventory command and reports a backpack snapshot", function()
+  local slash_commands = {}
+  local slash_handlers = {}
+  local lines = {}
+  local db = {}
+
+  Addon.register({
+    db = db,
+    player_name = "牧师",
+    realm = "无限",
+    now = function() return 1796400001 end,
+    backpack_container_ids = { 0 },
+    container = {
+      GetContainerNumSlots = function() return 1 end,
+      GetContainerItemInfo = function() return { itemID = 3819, stackCount = 4 } end,
+    },
+    print = function(line) lines[#lines + 1] = line end,
+    slash_commands = slash_commands,
+    slash_handlers = slash_handlers,
+  })
+
+  slash_handlers.ALCHEMYADVISORPROBE("inventory")
+
+  assert_equal("AlchemyAdvisorProbe 背包快照: ok owner=牧师-无限 itemKinds=1", lines[1])
+  assert_equal("AlchemyAdvisorProbe 冬刺草: 4", lines[2])
+  assert_equal(4, db.inventory_snapshots["牧师-无限"].items[3819].quantity)
+end)
+
+test("lists account inventory summaries without collecting from the viewer", function()
+  local lines = {}
+  local entry = Entry.new({
+    db = {
+      inventory_snapshots = {
+        ["牧师-无限"] = {
+          owner_key = "牧师-无限",
+          source = "bags",
+          captured_at = 1796400001,
+          items = { [3819] = { quantity = 4 } },
+        },
+      },
+    },
+    print = function(line) lines[#lines + 1] = line end,
+  })
+
+  entry:report_inventory_owners()
+
+  assert_equal("AlchemyAdvisorProbe 库存摘要: owner=牧师-无限 source=bags itemKinds=1 at=1796400001", lines[1])
+end)
+
 finish()

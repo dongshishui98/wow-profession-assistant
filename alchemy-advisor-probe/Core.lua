@@ -72,5 +72,54 @@ function Core.list_recipe_snapshots(db)
   return snapshots
 end
 
+function Core.build_inventory_snapshot(input)
+  if type(input) ~= "table" or type(input.items) ~= "table" then
+    return { status = "invalid" }
+  end
+
+  local owner_name = input.owner_name or "未知角色"
+  local realm = input.realm or "未知服务器"
+  local snapshot = {
+    owner_key = owner_name .. "-" .. realm,
+    owner_name = owner_name,
+    realm = realm,
+    source = input.source or "bags",
+    captured_at = input.captured_at,
+    items = {},
+  }
+
+  for _, item in ipairs(input.items) do
+    if type(item.item_id) == "number" and item.item_id > 0
+      and type(item.quantity) == "number" and item.quantity > 0 then
+      local entry = snapshot.items[item.item_id] or { item_id = item.item_id, quantity = 0 }
+      entry.quantity = entry.quantity + item.quantity
+      snapshot.items[item.item_id] = entry
+    end
+  end
+
+  return { status = "ok", snapshot = snapshot }
+end
+
+function Core.store_inventory_snapshot(db, result)
+  if result.status ~= "ok" then
+    return result
+  end
+
+  db.inventory_snapshots = db.inventory_snapshots or {}
+  db.inventory_snapshots[result.snapshot.owner_key] = result.snapshot
+  return result
+end
+
+function Core.list_inventory_snapshots(db)
+  local snapshots = {}
+  for _, snapshot in pairs((db and db.inventory_snapshots) or {}) do
+    snapshots[#snapshots + 1] = snapshot
+  end
+  table.sort(snapshots, function(left, right)
+    return left.owner_key < right.owner_key
+  end)
+  return snapshots
+end
+
 _G.AlchemyAdvisorProbeCore = Core
 return Core

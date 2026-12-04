@@ -116,5 +116,52 @@ function Adapter:capture_open_profession_recipes()
   return result
 end
 
+function Adapter:capture_backpack_inventory()
+  local environment = self.environment
+  local api = environment.container
+  if type(api) ~= "table"
+    or type(api.GetContainerNumSlots) ~= "function"
+    or type(api.GetContainerItemInfo) ~= "function" then
+    return { status = "unavailable" }
+  end
+
+  local container_ids = environment.backpack_container_ids or { 0, 1, 2, 3, 4 }
+  local items = {}
+  for _, bag_id in ipairs(container_ids) do
+    local size_ok, slot_count = pcall(api.GetContainerNumSlots, bag_id)
+    if not size_ok or type(slot_count) ~= "number" or slot_count < 0 then
+      return { status = "incompatible" }
+    end
+    for slot_id = 1, slot_count do
+      local info_ok, info = pcall(api.GetContainerItemInfo, bag_id, slot_id)
+      if not info_ok then
+        return { status = "incompatible" }
+      end
+      if info ~= nil then
+        if type(info.itemID) ~= "number" or info.itemID <= 0
+          or type(info.stackCount) ~= "number" or info.stackCount <= 0 then
+          return { status = "incompatible" }
+        end
+        items[#items + 1] = { item_id = info.itemID, quantity = info.stackCount }
+      end
+    end
+  end
+
+  local result = Core.build_inventory_snapshot({
+    owner_name = environment.player_name,
+    realm = environment.realm,
+    source = "bags",
+    captured_at = environment.now(),
+    items = items,
+  })
+  Core.store_inventory_snapshot(self:get_db(), result)
+  local item_kind_count = 0
+  for _ in pairs(result.snapshot.items) do
+    item_kind_count = item_kind_count + 1
+  end
+  result.item_kind_count = item_kind_count
+  return result
+end
+
 _G.AlchemyAdvisorProbeAdapter = Adapter
 return Adapter
