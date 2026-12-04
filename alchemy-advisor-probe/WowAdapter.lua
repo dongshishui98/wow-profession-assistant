@@ -57,5 +57,53 @@ function Adapter:read_auctionator_prices()
   return results
 end
 
+function Adapter:capture_open_profession_recipes()
+  local environment = self.environment
+  local api = environment.trade_skill_ui
+  local required = api
+    and type(api.GetAllRecipeIDs) == "function"
+    and type(api.GetRecipeInfo) == "function"
+    and type(api.GetTradeSkillLineForRecipe) == "function"
+    and type(api.GetProfessionInfoBySkillLineID) == "function"
+  if not required then
+    return { status = "unavailable" }
+  end
+
+  local recipe_ids = api.GetAllRecipeIDs()
+  if recipe_ids == nil then
+    return { status = "no_profession_open" }
+  end
+
+  local recipes = {}
+  local skill_line_id
+  local profession_name
+  for _, recipe_id in ipairs(recipe_ids) do
+    local recipe_info = api.GetRecipeInfo(recipe_id)
+    if recipe_info and recipe_info.learned == true then
+      local recipe_skill_line_id = api.GetTradeSkillLineForRecipe(recipe_id)
+      local profession_info = api.GetProfessionInfoBySkillLineID(recipe_skill_line_id)
+      skill_line_id = skill_line_id or recipe_skill_line_id
+      profession_name = profession_name or (profession_info and profession_info.professionName)
+      recipes[#recipes + 1] = {
+        recipe_id = recipe_id,
+        name = recipe_info.name,
+        skill_line_id = recipe_skill_line_id,
+      }
+    end
+  end
+
+  local result = Core.build_recipe_snapshot({
+    owner_name = environment.player_name,
+    realm = environment.realm,
+    profession_name = profession_name,
+    skill_line_id = skill_line_id,
+    captured_at = environment.now(),
+    recipes = recipes,
+  })
+  Core.store_recipe_snapshot(environment.db, result)
+  result.recipe_count = #recipes
+  return result
+end
+
 _G.AlchemyAdvisorProbeAdapter = Adapter
 return Adapter

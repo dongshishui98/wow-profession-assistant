@@ -23,5 +23,54 @@ function Core.check_sources(loaded)
   return result
 end
 
+function Core.build_recipe_snapshot(input)
+  if type(input) ~= "table" or type(input.recipes) ~= "table" or #input.recipes == 0 then
+    return { status = "empty" }
+  end
+
+  local owner_name = input.owner_name or "未知角色"
+  local realm = input.realm or "未知服务器"
+  local snapshot = {
+    owner_key = owner_name .. "-" .. realm,
+    owner_name = owner_name,
+    realm = realm,
+    profession_name = input.profession_name or "未知专业",
+    skill_line_id = input.skill_line_id,
+    captured_at = input.captured_at,
+    recipes = {},
+  }
+
+  for _, recipe in ipairs(input.recipes) do
+    snapshot.recipes[recipe.recipe_id] = {
+      recipe_id = recipe.recipe_id,
+      name = recipe.name,
+      skill_line_id = recipe.skill_line_id,
+    }
+  end
+
+  return { status = "ok", snapshot = snapshot }
+end
+
+function Core.store_recipe_snapshot(db, result)
+  if result.status ~= "ok" then
+    return result
+  end
+
+  db.recipe_snapshots = db.recipe_snapshots or {}
+  db.recipe_snapshots[result.snapshot.owner_key] = result.snapshot
+  return result
+end
+
+function Core.list_recipe_snapshots(db)
+  local snapshots = {}
+  for _, snapshot in pairs((db and db.recipe_snapshots) or {}) do
+    snapshots[#snapshots + 1] = snapshot
+  end
+  table.sort(snapshots, function(left, right)
+    return left.owner_key < right.owner_key
+  end)
+  return snapshots
+end
+
 _G.AlchemyAdvisorProbeCore = Core
 return Core

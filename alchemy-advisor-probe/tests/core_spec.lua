@@ -259,4 +259,126 @@ test("routes the prices subcommand without triggering a source check", function(
   assert_equal(4, #lines)
 end)
 
+test("builds a character-owned snapshot from learned recipes", function()
+  local result = Core.build_recipe_snapshot({
+    owner_name = "牧师",
+    realm = "无限",
+    profession_name = "炼金术",
+    skill_line_id = 171,
+    captured_at = 1796400000,
+    recipes = {
+      { recipe_id = 2330, name = "修补药水", skill_line_id = 171 },
+      { recipe_id = 11449, name = "强效敏捷药剂", skill_line_id = 171 },
+    },
+  })
+
+  assert_equal("ok", result.status)
+  assert_equal("牧师-无限", result.snapshot.owner_key)
+  assert_equal("炼金术", result.snapshot.profession_name)
+  assert_equal("修补药水", result.snapshot.recipes[2330].name)
+  assert_equal(1796400000, result.snapshot.captured_at)
+end)
+
+test("does not overwrite an existing character snapshot with an empty capture", function()
+  local db = {
+    recipe_snapshots = {
+      ["牧师-无限"] = { owner_key = "牧师-无限", captured_at = 1 },
+    },
+  }
+  local result = Core.store_recipe_snapshot(db, { status = "empty" })
+
+  assert_equal("empty", result.status)
+  assert_equal(1, db.recipe_snapshots["牧师-无限"].captured_at)
+end)
+
+test("captures only learned recipes through public trade skill APIs", function()
+  local db = {}
+  local adapter = Adapter.new({
+    db = db,
+    player_name = "牧师",
+    realm = "无限",
+    now = function() return 1796400000 end,
+    trade_skill_ui = {
+      GetAllRecipeIDs = function() return { 2330, 11449, 34567 } end,
+      GetRecipeInfo = function(recipe_id)
+        if recipe_id == 2330 then return { name = "修补药水", learned = true } end
+        if recipe_id == 11449 then return { name = "强效敏捷药剂", learned = true } end
+        return { name = "未学配方", learned = false }
+      end,
+      GetTradeSkillLineForRecipe = function() return 171 end,
+      GetProfessionInfoBySkillLineID = function() return { professionName = "炼金术" } end,
+    },
+  })
+
+  local result = adapter:capture_open_profession_recipes()
+
+  assert_equal("ok", result.status)
+  assert_equal(2, result.recipe_count)
+  assert_equal("修补药水", db.recipe_snapshots["牧师-无限"].recipes[2330].name)
+  assert_equal(nil, db.recipe_snapshots["牧师-无限"].recipes[34567])
+end)
+
+test("reports no open profession when the recipe list API returns nil", function()
+  local result = Adapter.new({
+    db = {},
+    trade_skill_ui = {
+      GetAllRecipeIDs = function() return nil end,
+      GetRecipeInfo = function() end,
+      GetTradeSkillLineForRecipe = function() end,
+      GetProfessionInfoBySkillLineID = function() end,
+    },
+  }):capture_open_profession_recipes()
+
+  assert_equal("no_profession_open", result.status)
+end)
+
+test("routes the recipes command and reports the saved character snapshot", function()
+  local slash_commands = {}
+  local slash_handlers = {}
+  local lines = {}
+  local db = {}
+
+  Addon.register({
+    db = db,
+    player_name = "牧师",
+    realm = "无限",
+    now = function() return 1796400000 end,
+    trade_skill_ui = {
+      GetAllRecipeIDs = function() return { 2330 } end,
+      GetRecipeInfo = function() return { name = "修补药水", learned = true } end,
+      GetTradeSkillLineForRecipe = function() return 171 end,
+      GetProfessionInfoBySkillLineID = function() return { professionName = "炼金术" } end,
+    },
+    print = function(line) lines[#lines + 1] = line end,
+    slash_commands = slash_commands,
+    slash_handlers = slash_handlers,
+  })
+
+  slash_handlers.ALCHEMYADVISORPROBE("recipes")
+
+  assert_equal("AlchemyAdvisorProbe 配方快照: ok owner=牧师-无限 profession=炼金术 recipes=1", lines[1])
+  assert_equal("修补药水", db.recipe_snapshots["牧师-无限"].recipes[2330].name)
+end)
+
+test("lists account recipe summaries without making the viewer a crafter", function()
+  local lines = {}
+  local entry = Entry.new({
+    db = {
+      recipe_snapshots = {
+        ["牧师-无限"] = {
+          owner_key = "牧师-无限",
+          profession_name = "炼金术",
+          captured_at = 1796400000,
+          recipes = { [2330] = {}, [11449] = {} },
+        },
+      },
+    },
+    print = function(line) lines[#lines + 1] = line end,
+  })
+
+  entry:report_recipe_owners()
+
+  assert_equal("AlchemyAdvisorProbe 配方摘要: owner=牧师-无限 profession=炼金术 recipes=2 at=1796400000", lines[1])
+end)
+
 finish()

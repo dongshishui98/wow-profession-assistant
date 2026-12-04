@@ -10,32 +10,39 @@ function Addon.register(environment)
       entry:report_sources()
     elseif message == "prices" then
       entry:report_prices()
+    elseif message == "recipes" then
+      entry:report_recipes()
+    elseif message == "recipeowners" then
+      entry:report_recipe_owners()
     else
-      environment.print("AlchemyAdvisorProbe: 使用 /alchemyadvisorprobe sources 或 prices")
+      environment.print("AlchemyAdvisorProbe: 使用 /alchemyadvisorprobe sources、prices、recipes 或 recipeowners")
     end
   end
 end
 
 function Addon.register_wow_environment(wow)
+  if type(wow.AlchemyAdvisorProbeDB) ~= "table" then
+    wow.AlchemyAdvisorProbeDB = {}
+  end
+  local player_name = type(wow.UnitName) == "function" and wow.UnitName("player") or nil
+  local realm = type(wow.GetRealmName) == "function" and wow.GetRealmName() or nil
   Addon.register({
+    db = wow.AlchemyAdvisorProbeDB,
     auctionator = wow.Auctionator,
     c_addons = wow.C_AddOns,
     is_addon_loaded = wow.IsAddOnLoaded,
+    now = type(wow.time) == "function" and wow.time or function() return nil end,
+    player_name = player_name,
+    realm = realm,
     print = function(message) wow.print("|cff33ff99" .. message .. "|r") end,
-    slash_commands = wow.globals,
+    slash_commands = wow.globals or wow,
     slash_handlers = wow.SlashCmdList,
+    trade_skill_ui = wow.C_TradeSkillUI,
   })
 end
 
 if type(_G.SlashCmdList) == "table" then
-  Addon.register_wow_environment({
-    Auctionator = _G.Auctionator,
-    C_AddOns = _G.C_AddOns,
-    IsAddOnLoaded = _G.IsAddOnLoaded,
-    print = print,
-    globals = _G,
-    SlashCmdList = _G.SlashCmdList,
-  })
+  Addon.register_wow_environment(_G)
 end
 
 return Addon
