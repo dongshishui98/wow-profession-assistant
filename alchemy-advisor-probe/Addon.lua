@@ -16,13 +16,25 @@ function Addon.register(environment)
   end
 end
 
-if type(_G.SlashCmdList) == "table" then
+function Addon.register_wow_environment(wow)
   Addon.register({
-    c_addons = _G.C_AddOns,
-    is_addon_loaded = _G.IsAddOnLoaded,
-    print = function(message) print("|cff33ff99" .. message .. "|r") end,
-    slash_commands = _G,
-    slash_handlers = _G.SlashCmdList,
+    auctionator = wow.Auctionator,
+    c_addons = wow.C_AddOns,
+    is_addon_loaded = wow.IsAddOnLoaded,
+    print = function(message) wow.print("|cff33ff99" .. message .. "|r") end,
+    slash_commands = wow.globals,
+    slash_handlers = wow.SlashCmdList,
+  })
+end
+
+if type(_G.SlashCmdList) == "table" then
+  Addon.register_wow_environment({
+    Auctionator = _G.Auctionator,
+    C_AddOns = _G.C_AddOns,
+    IsAddOnLoaded = _G.IsAddOnLoaded,
+    print = print,
+    globals = _G,
+    SlashCmdList = _G.SlashCmdList,
   })
 end
 

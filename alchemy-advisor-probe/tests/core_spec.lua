@@ -95,6 +95,34 @@ test("registers one manual source command", function()
   assert_equal("AlchemyAdvisorProbe Auctionator: ok", lines[1])
 end)
 
+test("passes the Auctionator global into the live command environment", function()
+  local slash_commands = {}
+  local slash_handlers = {}
+  local lines = {}
+  local auctionator = {
+    API = {
+      v1 = {
+        GetAuctionPriceByItemID = function() return 42 end,
+        GetAuctionAgeByItemID = function() return 0 end,
+        IsAuctionDataExactByItemID = function() return true end,
+      },
+    },
+  }
+
+  Addon.register_wow_environment({
+    Auctionator = auctionator,
+    SlashCmdList = slash_handlers,
+    C_AddOns = { IsAddOnLoaded = function() return true end },
+    print = function(line) lines[#lines + 1] = line end,
+    globals = slash_commands,
+  })
+
+  slash_handlers.ALCHEMYADVISORPROBE("prices")
+
+  assert_equal("/alchemyadvisorprobe", slash_commands.SLASH_ALCHEMYADVISORPROBE1)
+  assert_equal("|cff33ff99AlchemyAdvisorProbe 冬刺草: ok price=42c age=0d exact=true|r", lines[1])
+end)
+
 test("reads Auctionator cached prices through the public v1 API", function()
   local calls = {}
   local adapter = Adapter.new({
