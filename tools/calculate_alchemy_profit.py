@@ -24,6 +24,7 @@ OUTPUT_COLUMNS = (
     "auction_fee_copper",
     "net_revenue_copper",
     "net_profit_copper",
+    "profit_margin",
 )
 
 
@@ -34,6 +35,7 @@ class ProfitResult:
     auction_fee_copper: int | None
     net_revenue_copper: int | None
     net_profit_copper: int | None
+    profit_margin: Decimal | None
 
 
 def valid_prices(rows):
@@ -56,15 +58,17 @@ def calculate_profit(rows, fee_rate=DEFAULT_FEE_RATE):
 
     required_ids = set(RECIPE) | {PRODUCT_ID}
     if not required_ids.issubset(prices):
-        return ProfitResult("missing_price", None, None, None, None)
+        return ProfitResult("missing_price", None, None, None, None, None)
 
     material_cost = sum(prices[item_id] * quantity for item_id, quantity in RECIPE.items())
     auction_fee = int(
         (Decimal(prices[PRODUCT_ID]) * fee_rate).quantize(Decimal("1"), ROUND_HALF_UP)
     )
     net_revenue = prices[PRODUCT_ID] - auction_fee
+    net_profit = net_revenue - material_cost
     return ProfitResult(
-        "ok", material_cost, auction_fee, net_revenue, net_revenue - material_cost
+        "ok", material_cost, auction_fee, net_revenue, net_profit,
+        Decimal(net_profit) / Decimal(material_cost),
     )
 
 
@@ -94,6 +98,9 @@ def calculate_latest_file(input_dir: Path, fee_rate=DEFAULT_FEE_RATE) -> Path:
                 "auction_fee_copper": result.auction_fee_copper or "",
                 "net_revenue_copper": result.net_revenue_copper or "",
                 "net_profit_copper": result.net_profit_copper or "",
+                "profit_margin": "" if result.profit_margin is None else str(
+                    result.profit_margin.quantize(Decimal("0.000001"))
+                ),
             })
         os.replace(temporary_path, output_path)
         temporary_path = None

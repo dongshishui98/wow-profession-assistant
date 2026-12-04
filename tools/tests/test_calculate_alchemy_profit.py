@@ -68,6 +68,7 @@ class CalculateProfitTests(unittest.TestCase):
             self.assertEqual("10", rows[0]["leaded_vial_price_copper"])
             self.assertEqual("1000", rows[0]["potion_price_copper"])
             self.assertEqual("0.05", rows[0]["fee_rate"])
+            self.assertEqual("0.557377", rows[0]["profit_margin"])
 
     def test_main_rejects_an_invalid_fee_rate_without_writing_output(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
