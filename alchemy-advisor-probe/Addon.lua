@@ -21,15 +21,19 @@ function Addon.register(environment)
 end
 
 function Addon.register_wow_environment(wow)
-  if type(wow.AlchemyAdvisorProbeDB) ~= "table" then
-    wow.AlchemyAdvisorProbeDB = {}
+  local function get_db()
+    if type(wow.AlchemyAdvisorProbeDB) ~= "table" then
+      wow.AlchemyAdvisorProbeDB = {}
+    end
+    return wow.AlchemyAdvisorProbeDB
   end
   local player_name = type(wow.UnitName) == "function" and wow.UnitName("player") or nil
   local realm = type(wow.GetRealmName) == "function" and wow.GetRealmName() or nil
   Addon.register({
-    db = wow.AlchemyAdvisorProbeDB,
+    db = get_db(),
     auctionator = wow.Auctionator,
     c_addons = wow.C_AddOns,
+    get_db = get_db,
     is_addon_loaded = wow.IsAddOnLoaded,
     now = type(wow.time) == "function" and wow.time or function() return nil end,
     player_name = player_name,

@@ -7,6 +7,17 @@ function Adapter.new(environment)
   return setmetatable({ environment = environment }, Adapter)
 end
 
+function Adapter:get_db()
+  local get_db = self.environment.get_db
+  if type(get_db) == "function" then
+    local db = get_db()
+    if type(db) == "table" then
+      return db
+    end
+  end
+  return self.environment.db
+end
+
 function Adapter:is_addon_loaded(name)
   local c_addons = self.environment.c_addons
   if type(c_addons) == "table" and type(c_addons.IsAddOnLoaded) == "function" then
@@ -100,7 +111,7 @@ function Adapter:capture_open_profession_recipes()
     captured_at = environment.now(),
     recipes = recipes,
   })
-  Core.store_recipe_snapshot(environment.db, result)
+  Core.store_recipe_snapshot(self:get_db(), result)
   result.recipe_count = #recipes
   return result
 end

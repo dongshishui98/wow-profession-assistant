@@ -318,6 +318,29 @@ test("captures only learned recipes through public trade skill APIs", function()
   assert_equal(nil, db.recipe_snapshots["牧师-无限"].recipes[34567])
 end)
 
+test("writes a recipe snapshot to the current saved variables table", function()
+  local initial_db = {}
+  local current_db = {}
+  local adapter = Adapter.new({
+    db = initial_db,
+    get_db = function() return current_db end,
+    player_name = "牧师",
+    realm = "无限",
+    now = function() return 1796400000 end,
+    trade_skill_ui = {
+      GetAllRecipeIDs = function() return { 2330 } end,
+      GetRecipeInfo = function() return { name = "修补药水", learned = true } end,
+      GetTradeSkillLineForRecipe = function() return 171 end,
+      GetProfessionInfoBySkillLineID = function() return { professionName = "炼金术" } end,
+    },
+  })
+
+  adapter:capture_open_profession_recipes()
+
+  assert_equal(nil, initial_db.recipe_snapshots)
+  assert_equal("修补药水", current_db.recipe_snapshots["牧师-无限"].recipes[2330].name)
+end)
+
 test("reports no open profession when the recipe list API returns nil", function()
   local result = Adapter.new({
     db = {},

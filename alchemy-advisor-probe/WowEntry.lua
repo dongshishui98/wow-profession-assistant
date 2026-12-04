@@ -52,7 +52,7 @@ function Entry:report_recipes()
 end
 
 function Entry:report_recipe_owners()
-  local snapshots = (_G.AlchemyAdvisorProbeCore or require("Core")).list_recipe_snapshots(self.db)
+  local snapshots = (_G.AlchemyAdvisorProbeCore or require("Core")).list_recipe_snapshots(self.adapter:get_db())
   if #snapshots == 0 then
     self.print("AlchemyAdvisorProbe 配方摘要: empty")
     return snapshots
