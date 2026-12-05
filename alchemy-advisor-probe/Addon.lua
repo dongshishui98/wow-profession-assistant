@@ -26,8 +26,10 @@ function Addon.register(environment)
       entry:report_bank_slots()
     elseif message == "bankinventory" then
       entry:report_bank_inventory()
+    elseif message == "identity" then
+      entry:report_identity()
     else
-      environment.print("AlchemyAdvisorProbe: 使用 sources、prices、recipes、recipeowners、inventory、inventoryowners、bankstatus、bankdiag、bankslots 或 bankinventory")
+      environment.print("AlchemyAdvisorProbe: 使用 sources、prices、recipes、recipeowners、inventory、inventoryowners、bankstatus、bankdiag、bankslots、bankinventory 或 identity")
     end
   end
 end
@@ -59,6 +61,20 @@ function Addon.register_wow_environment(wow)
     c_addons = wow.C_AddOns,
     container = wow.C_Container,
     get_db = get_db,
+    get_player_identity = function()
+      local unit_name = type(wow.UnitName) == "function" and wow.UnitName("player") or nil
+      local full_name
+      local full_realm
+      if type(wow.UnitFullName) == "function" then
+        full_name, full_realm = wow.UnitFullName("player")
+      end
+      return {
+        name = unit_name,
+        full_name = full_name,
+        realm = full_realm or realm,
+        guid = type(wow.UnitGUID) == "function" and wow.UnitGUID("player") or nil,
+      }
+    end,
     is_addon_loaded = wow.IsAddOnLoaded,
     is_personal_bank_open = function()
       local interaction = wow.C_PlayerInteractionManager

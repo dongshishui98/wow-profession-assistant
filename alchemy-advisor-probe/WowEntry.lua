@@ -41,7 +41,7 @@ function Entry:report_recipes()
   if result.status == "ok" then
     local snapshot = result.snapshot
     self.print(
-      "AlchemyAdvisorProbe 配方快照: ok owner=" .. snapshot.owner_key
+      "AlchemyAdvisorProbe 配方快照: ok owner=" .. (snapshot.owner_label or snapshot.owner_key)
         .. " profession=" .. snapshot.profession_name
         .. " recipes=" .. result.recipe_count
     )
@@ -64,7 +64,7 @@ function Entry:report_recipe_owners()
       recipe_count = recipe_count + 1
     end
     self.print(
-      "AlchemyAdvisorProbe 配方摘要: owner=" .. snapshot.owner_key
+      "AlchemyAdvisorProbe 配方摘要: owner=" .. (snapshot.owner_label or snapshot.owner_key)
         .. " profession=" .. snapshot.profession_name
         .. " recipes=" .. recipe_count
         .. " at=" .. tostring(snapshot.captured_at)
@@ -77,7 +77,7 @@ function Entry:report_inventory()
   local result = self.adapter:capture_backpack_inventory()
   if result.status == "ok" then
     self.print(
-      "AlchemyAdvisorProbe 背包快照: ok owner=" .. result.snapshot.owner_key
+      "AlchemyAdvisorProbe 背包快照: ok owner=" .. (result.snapshot.owner_label or result.snapshot.owner_key)
         .. " itemKinds=" .. result.item_kind_count
     )
     for _, target in ipairs((_G.AlchemyAdvisorProbeCore or require("Core")).TARGETS) do
@@ -103,7 +103,7 @@ function Entry:report_inventory_owners()
       item_kind_count = item_kind_count + 1
     end
     self.print(
-      "AlchemyAdvisorProbe 库存摘要: owner=" .. snapshot.owner_key
+      "AlchemyAdvisorProbe 库存摘要: owner=" .. (snapshot.owner_label or snapshot.owner_key)
         .. " source=" .. snapshot.source
         .. " itemKinds=" .. item_kind_count
         .. " at=" .. tostring(snapshot.captured_at)
@@ -149,7 +149,7 @@ function Entry:report_bank_inventory()
   local result = self.adapter:capture_character_bank_inventory()
   if result.status == "ok" then
     self.print(
-      "AlchemyAdvisorProbe 个人银行快照: ok owner=" .. result.snapshot.owner_key
+      "AlchemyAdvisorProbe 个人银行快照: ok owner=" .. (result.snapshot.owner_label or result.snapshot.owner_key)
         .. " itemKinds=" .. result.item_kind_count
     )
     for _, target in ipairs((_G.AlchemyAdvisorProbeCore or require("Core")).TARGETS) do
@@ -158,6 +158,21 @@ function Entry:report_bank_inventory()
     end
   else
     self.print("AlchemyAdvisorProbe 个人银行快照: " .. result.status)
+  end
+  return result
+end
+
+function Entry:report_identity()
+  local result = self.adapter:inspect_player_identity()
+  if result.status == "ok" then
+    self.print(
+      "AlchemyAdvisorProbe 身份诊断: name=" .. tostring(result.name)
+        .. " full=" .. tostring(result.full_name)
+        .. " realm=" .. tostring(result.realm)
+        .. " guid=" .. tostring(result.guid)
+    )
+  else
+    self.print("AlchemyAdvisorProbe 身份诊断: " .. result.status)
   end
   return result
 end

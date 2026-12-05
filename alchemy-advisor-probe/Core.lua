@@ -30,8 +30,11 @@ function Core.build_recipe_snapshot(input)
 
   local owner_name = input.owner_name or "未知角色"
   local realm = input.realm or "未知服务器"
+  local owner_id = input.owner_id
   local snapshot = {
-    owner_key = owner_name .. "-" .. realm,
+    owner_key = owner_id or (owner_name .. "-" .. realm),
+    owner_id = owner_id,
+    owner_label = owner_name .. "-" .. realm,
     owner_name = owner_name,
     realm = realm,
     profession_name = input.profession_name or "未知专业",
@@ -57,6 +60,15 @@ function Core.store_recipe_snapshot(db, result)
   end
 
   db.recipe_snapshots = db.recipe_snapshots or {}
+  db.legacy_recipe_snapshots = db.legacy_recipe_snapshots or {}
+  if result.snapshot.owner_id ~= nil then
+    for key, snapshot in pairs(db.recipe_snapshots) do
+      if type(snapshot) == "table" and snapshot.owner_id == nil then
+        db.legacy_recipe_snapshots[key] = snapshot
+        db.recipe_snapshots[key] = nil
+      end
+    end
+  end
   db.recipe_snapshots[result.snapshot.owner_key] = result.snapshot
   return result
 end
@@ -79,8 +91,11 @@ function Core.build_inventory_snapshot(input)
 
   local owner_name = input.owner_name or "未知角色"
   local realm = input.realm or "未知服务器"
+  local owner_id = input.owner_id
   local snapshot = {
-    owner_key = owner_name .. "-" .. realm,
+    owner_key = owner_id or (owner_name .. "-" .. realm),
+    owner_id = owner_id,
+    owner_label = owner_name .. "-" .. realm,
     owner_name = owner_name,
     realm = realm,
     source = input.source or "bags",
@@ -106,6 +121,15 @@ function Core.store_inventory_snapshot(db, result)
   end
 
   db.inventory_snapshots = db.inventory_snapshots or {}
+  db.legacy_inventory_snapshots = db.legacy_inventory_snapshots or {}
+  if result.snapshot.owner_id ~= nil then
+    for key, snapshot in pairs(db.inventory_snapshots) do
+      if type(snapshot) == "table" and snapshot.owner_id == nil then
+        db.legacy_inventory_snapshots[key] = snapshot
+        db.inventory_snapshots[key] = nil
+      end
+    end
+  end
   local owner_key = result.snapshot.owner_key
   local existing = db.inventory_snapshots[owner_key]
   if existing and existing.sources then

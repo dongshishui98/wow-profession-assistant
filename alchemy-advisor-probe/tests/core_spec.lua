@@ -616,4 +616,68 @@ test("captures purchased character bank tabs through public APIs", function()
   assert_equal(7, db.inventory_snapshots["牧师-无限"].items[3819].quantity)
 end)
 
+test("reports a public character identity without writing snapshots", function()
+  local result = Adapter.new({
+    get_player_identity = function()
+      return { name = "呼哧嘿 哈哈", full_name = "呼哧嘿 哈哈", realm = "无限", guid = "Player-1-ABC" }
+    end,
+  }):inspect_player_identity()
+
+  assert_equal("呼哧嘿 哈哈", result.name)
+  assert_equal("无限", result.realm)
+  assert_equal("Player-1-ABC", result.guid)
+end)
+
+test("uses a character GUID as the snapshot key while keeping a readable owner label", function()
+  local result = Core.build_inventory_snapshot({
+    owner_name = "呼哧嘿",
+    realm = "哈哈",
+    owner_id = "Player-6753-042A9A8F",
+    source = "bags",
+    items = {},
+  })
+
+  assert_equal("Player-6753-042A9A8F", result.snapshot.owner_key)
+  assert_equal("呼哧嘿-哈哈", result.snapshot.owner_label)
+end)
+
+test("quarantines an ambiguous legacy inventory snapshot before saving a GUID snapshot", function()
+  local db = {
+    inventory_snapshots = {
+      ["呼哧嘿-"] = { owner_key = "呼哧嘿-", source = "bags", items = {} },
+    },
+  }
+  local result = Core.build_inventory_snapshot({
+    owner_name = "呼哧嘿", realm = "哈哈", owner_id = "Player-6753-042A9A8F",
+    source = "bags", items = {},
+  })
+
+  Core.store_inventory_snapshot(db, result)
+
+  assert_equal("呼哧嘿-", db.legacy_inventory_snapshots["呼哧嘿-"].owner_key)
+  assert_equal("bags", db.inventory_snapshots["Player-6753-042A9A8F"].source)
+end)
+
+test("shows the readable label instead of a GUID in inventory summaries", function()
+  local lines = {}
+  local entry = Entry.new({
+    db = {
+      inventory_snapshots = {
+        ["Player-6753-042A9A8F"] = {
+          owner_key = "Player-6753-042A9A8F",
+          owner_label = "呼哧嘿-哈哈",
+          source = "bags",
+          captured_at = 3,
+          items = {},
+        },
+      },
+    },
+    print = function(line) lines[#lines + 1] = line end,
+  })
+
+  entry:report_inventory_owners()
+
+  assert_equal("AlchemyAdvisorProbe 库存摘要: owner=呼哧嘿-哈哈 source=bags itemKinds=0 at=3", lines[1])
+end)
+
 finish()

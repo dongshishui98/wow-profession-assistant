@@ -18,6 +18,23 @@ function Adapter:get_db()
   return self.environment.db
 end
 
+function Adapter:get_current_owner()
+  local environment = self.environment
+  local owner = {
+    owner_name = environment.player_name,
+    realm = environment.realm,
+  }
+  if type(environment.get_player_identity) == "function" then
+    local ok, identity = pcall(environment.get_player_identity)
+    if ok and type(identity) == "table" then
+      owner.owner_name = identity.full_name or identity.name or owner.owner_name
+      owner.realm = identity.realm or owner.realm
+      owner.owner_id = identity.guid
+    end
+  end
+  return owner
+end
+
 function Adapter:is_addon_loaded(name)
   local c_addons = self.environment.c_addons
   if type(c_addons) == "table" and type(c_addons.IsAddOnLoaded) == "function" then
@@ -103,9 +120,11 @@ function Adapter:capture_open_profession_recipes()
     end
   end
 
+  local owner = self:get_current_owner()
   local result = Core.build_recipe_snapshot({
-    owner_name = environment.player_name,
-    realm = environment.realm,
+    owner_name = owner.owner_name,
+    realm = owner.realm,
+    owner_id = owner.owner_id,
     profession_name = profession_name,
     skill_line_id = skill_line_id,
     captured_at = environment.now(),
@@ -146,9 +165,11 @@ function Adapter:capture_container_inventory(source, container_ids)
     end
   end
 
+  local owner = self:get_current_owner()
   local result = Core.build_inventory_snapshot({
-    owner_name = environment.player_name,
-    realm = environment.realm,
+    owner_name = owner.owner_name,
+    realm = owner.realm,
+    owner_id = owner.owner_id,
     source = source,
     captured_at = environment.now(),
     items = items,
@@ -265,6 +286,23 @@ function Adapter:inspect_character_bank_containers()
     slot_counts[index] = slot_count
   end
   return { status = "ok", tab_count = #tabs, slot_counts = slot_counts }
+end
+
+function Adapter:inspect_player_identity()
+  if type(self.environment.get_player_identity) ~= "function" then
+    return { status = "unavailable" }
+  end
+  local ok, identity = pcall(self.environment.get_player_identity)
+  if not ok or type(identity) ~= "table" then
+    return { status = "incompatible" }
+  end
+  return {
+    status = "ok",
+    name = identity.name,
+    full_name = identity.full_name,
+    realm = identity.realm,
+    guid = identity.guid,
+  }
 end
 
 _G.AlchemyAdvisorProbeAdapter = Adapter
