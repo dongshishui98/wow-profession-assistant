@@ -784,4 +784,97 @@ test("reports Syndicator cache without writing an inventory snapshot", function(
   assert_equal(nil, db.inventory_snapshots)
 end)
 
+test("stores an explicit GUID to Syndicator owner link", function()
+  local db = {}
+  local result = Core.store_syndicator_owner_link(db, {
+    owner_id = "Player-6753-042A9A8F",
+    owner_label = "呼哧嘿-哈哈",
+    syndicator_owner = "呼哧嘿 哈哈-PvP",
+    linked_at = 10,
+  })
+
+  assert_equal("ok", result.status)
+  assert_equal("呼哧嘿 哈哈-PvP", db.syndicator_owner_links["Player-6753-042A9A8F"].syndicator_owner)
+  assert_equal("呼哧嘿-哈哈", db.syndicator_owner_links["Player-6753-042A9A8F"].owner_label)
+end)
+
+test("links only the current GUID to Syndicator current character", function()
+  local db = {}
+  local result = Adapter.new({
+    db = db,
+    now = function() return 20 end,
+    get_player_identity = function()
+      return { full_name = "呼哧嘿", realm = "哈哈", guid = "Player-6753-042A9A8F" }
+    end,
+    get_syndicator = function()
+      return { API = { GetCurrentCharacter = function() return "呼哧嘿 哈哈-PvP" end } }
+    end,
+  }):link_current_syndicator_owner()
+
+  assert_equal("ok", result.status)
+  assert_equal("Player-6753-042A9A8F", result.link.owner_id)
+  assert_equal("呼哧嘿 哈哈-PvP", db.syndicator_owner_links["Player-6753-042A9A8F"].syndicator_owner)
+  assert_equal(20, result.link.linked_at)
+end)
+
+test("prefers authoritative snapshots and fills only missing sources from linked Syndicator cache", function()
+  local preview = Core.build_inventory_reconciliation_preview({
+    syndicator_owner_links = {
+      ["Player-main"] = {
+        owner_id = "Player-main",
+        owner_label = "呼哧嘿-哈哈",
+        syndicator_owner = "呼哧嘿 哈哈-PvP",
+      },
+    },
+    inventory_snapshots = {
+      ["Player-main"] = {
+        sources = {
+          bags = { source = "bags", items = { [3819] = { item_id = 3819, quantity = 2 } } },
+        },
+      },
+    },
+  }, {
+    status = "ok",
+    characters = {
+      ["呼哧嘿 哈哈-PvP"] = { bags = { [3819] = 9 }, character_bank = { [3372] = 3 } },
+      ["呼哧嘿 哼哧嘿-PvP"] = { bags = { [250946] = 1 }, character_bank = {} },
+    },
+  })
+
+  assert_equal("authoritative", preview.linked[1].sources.bags.origin)
+  assert_equal(2, preview.linked[1].sources.bags.items[3819].quantity)
+  assert_equal("supplemental_cache", preview.linked[1].sources.character_bank.origin)
+  assert_equal(3, preview.linked[1].sources.character_bank.items[3372].quantity)
+  assert_equal("呼哧嘿 哼哧嘿-PvP", preview.unlinked_cache[1].owner_label)
+end)
+
+test("reports a linked inventory preview without collecting inventory", function()
+  local lines = {}
+  local entry = Entry.new({
+    db = {
+      syndicator_owner_links = {
+        ["Player-main"] = { owner_id = "Player-main", owner_label = "呼哧嘿-哈哈", syndicator_owner = "呼哧嘿 哈哈-PvP" },
+      },
+      inventory_snapshots = {
+        ["Player-main"] = { sources = { bags = { source = "bags", items = { [3819] = { quantity = 2 } } } } },
+      },
+    },
+    syndicator = {
+      API = {
+        GetAllCharacters = function() return { "呼哧嘿 哈哈-PvP" } end,
+        GetByCharacterFullName = function() return { bags = { { { itemID = 3819, itemCount = 9 } } }, bankTabs = { { slots = { { itemID = 3372, itemCount = 3 } } } } } end,
+      },
+    },
+    print = function(line) lines[#lines + 1] = line end,
+  })
+
+  entry:report_inventory_reconciliation_preview()
+
+  assert_equal("AlchemyAdvisorProbe 库存预览: ok linked=1 unlinked=0", lines[1])
+  assert_equal("AlchemyAdvisorProbe 合并库存: owner=呼哧嘿-哈哈 source=bags origin=authoritative itemKinds=1", lines[2])
+  assert_equal("AlchemyAdvisorProbe 冬刺草: 2", lines[3])
+  assert_equal("AlchemyAdvisorProbe 合并库存: owner=呼哧嘿-哈哈 source=character_bank origin=supplemental_cache itemKinds=1", lines[7])
+  assert_equal("AlchemyAdvisorProbe 铅瓶: 3", lines[10])
+end)
+
 finish()

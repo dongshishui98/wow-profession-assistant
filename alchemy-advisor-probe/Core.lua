@@ -197,5 +197,86 @@ function Core.summarize_syndicator_inventory(result)
   return summary
 end
 
+function Core.store_syndicator_owner_link(db, link)
+  if type(db) ~= "table" or type(link) ~= "table"
+    or type(link.owner_id) ~= "string" or link.owner_id == ""
+    or type(link.syndicator_owner) ~= "string" or link.syndicator_owner == "" then
+    return { status = "invalid" }
+  end
+  db.syndicator_owner_links = db.syndicator_owner_links or {}
+  db.syndicator_owner_links[link.owner_id] = {
+    owner_id = link.owner_id,
+    owner_label = link.owner_label,
+    syndicator_owner = link.syndicator_owner,
+    linked_at = link.linked_at,
+  }
+  return { status = "ok", link = db.syndicator_owner_links[link.owner_id] }
+end
+
+function Core.build_inventory_reconciliation_preview(db, syndicator_result)
+  local preview = { status = syndicator_result and syndicator_result.status or "invalid", linked = {}, unlinked_cache = {} }
+  if preview.status ~= "ok" then
+    return preview
+  end
+
+  local linked_cache_owners = {}
+  local function normalize_cache_items(items)
+    local normalized = {}
+    for item_id, quantity in pairs(items or {}) do
+      normalized[item_id] = { item_id = item_id, quantity = quantity }
+    end
+    return normalized
+  end
+  local function find_snapshot(owner_entry, source)
+    if owner_entry and owner_entry.sources then
+      return owner_entry.sources[source]
+    end
+    if owner_entry and owner_entry.source == source then
+      return owner_entry
+    end
+  end
+
+  for owner_id, link in pairs((db and db.syndicator_owner_links) or {}) do
+    local cache_character = syndicator_result.characters[link.syndicator_owner]
+    local owner_entry = (db.inventory_snapshots or {})[owner_id]
+    local character = {
+      owner_id = owner_id,
+      owner_label = link.owner_label,
+      syndicator_owner = link.syndicator_owner,
+      sources = {},
+    }
+    linked_cache_owners[link.syndicator_owner] = true
+    for _, source in ipairs({ "bags", "character_bank" }) do
+      local snapshot = find_snapshot(owner_entry, source)
+      if snapshot then
+        character.sources[source] = { origin = "authoritative", items = snapshot.items or {} }
+      elseif cache_character then
+        character.sources[source] = {
+          origin = "supplemental_cache",
+          items = normalize_cache_items(cache_character[source]),
+        }
+      else
+        character.sources[source] = { origin = "missing", items = {} }
+      end
+    end
+    preview.linked[#preview.linked + 1] = character
+  end
+
+  for owner_label, character in pairs(syndicator_result.characters or {}) do
+    if not linked_cache_owners[owner_label] then
+      preview.unlinked_cache[#preview.unlinked_cache + 1] = {
+        owner_label = owner_label,
+        sources = {
+          bags = normalize_cache_items(character.bags),
+          character_bank = normalize_cache_items(character.character_bank),
+        },
+      }
+    end
+  end
+  table.sort(preview.linked, function(left, right) return left.owner_id < right.owner_id end)
+  table.sort(preview.unlinked_cache, function(left, right) return left.owner_label < right.owner_label end)
+  return preview
+end
+
 _G.AlchemyAdvisorProbeCore = Core
 return Core

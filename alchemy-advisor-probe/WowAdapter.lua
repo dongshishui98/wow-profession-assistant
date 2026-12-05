@@ -150,6 +150,31 @@ function Adapter:read_syndicator_inventory()
   return result
 end
 
+function Adapter:link_current_syndicator_owner()
+  local syndicator = self.environment.syndicator
+  if type(self.environment.get_syndicator) == "function" then
+    local lookup_ok, current_syndicator = pcall(self.environment.get_syndicator)
+    if lookup_ok then
+      syndicator = current_syndicator
+    end
+  end
+  local api = syndicator and syndicator.API
+  if type(api) ~= "table" or type(api.GetCurrentCharacter) ~= "function" then
+    return { status = "unavailable" }
+  end
+  local name_ok, syndicator_owner = pcall(api.GetCurrentCharacter)
+  if not name_ok or type(syndicator_owner) ~= "string" or syndicator_owner == "" then
+    return { status = "incompatible" }
+  end
+  local owner = self:get_current_owner()
+  return Core.store_syndicator_owner_link(self:get_db(), {
+    owner_id = owner.owner_id,
+    owner_label = (owner.owner_name or "未知角色") .. "-" .. (owner.realm or "未知服务器"),
+    syndicator_owner = syndicator_owner,
+    linked_at = type(self.environment.now) == "function" and self.environment.now() or nil,
+  })
+end
+
 function Adapter:capture_open_profession_recipes()
   local environment = self.environment
   local api = environment.trade_skill_ui

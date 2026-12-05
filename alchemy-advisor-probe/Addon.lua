@@ -20,6 +20,10 @@ function Addon.register(environment)
       entry:report_inventory_owners()
     elseif message == "syndicatorinventory" then
       entry:report_syndicator_inventory()
+    elseif message == "inventorylink" then
+      entry:report_inventory_link()
+    elseif message == "inventorypreview" then
+      entry:report_inventory_reconciliation_preview()
     elseif message == "bankstatus" then
       entry:report_bank_status()
     elseif message == "bankdiag" then
@@ -31,7 +35,7 @@ function Addon.register(environment)
     elseif message == "identity" then
       entry:report_identity()
     else
-      environment.print("AlchemyAdvisorProbe: 使用 sources、prices、recipes、recipeowners、inventory、inventoryowners、syndicatorinventory、bankstatus、bankdiag、bankslots、bankinventory 或 identity")
+      environment.print("AlchemyAdvisorProbe: 使用 sources、prices、recipes、recipeowners、inventory、inventoryowners、syndicatorinventory、inventorylink、inventorypreview、bankstatus、bankdiag、bankslots、bankinventory 或 identity")
     end
   end
 end

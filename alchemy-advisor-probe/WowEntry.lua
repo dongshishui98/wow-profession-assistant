@@ -144,6 +144,50 @@ function Entry:report_syndicator_inventory()
   return summary
 end
 
+function Entry:report_inventory_link()
+  local result = self.adapter:link_current_syndicator_owner()
+  if result.status == "ok" then
+    self.print(
+      "AlchemyAdvisorProbe 库存关联: ok owner=" .. result.link.owner_label
+        .. " syndicator=" .. result.link.syndicator_owner
+    )
+  else
+    self.print("AlchemyAdvisorProbe 库存关联: " .. result.status)
+  end
+  return result
+end
+
+function Entry:report_inventory_reconciliation_preview()
+  local core = _G.AlchemyAdvisorProbeCore or require("Core")
+  local preview = core.build_inventory_reconciliation_preview(self.adapter:get_db(), self.adapter:read_syndicator_inventory())
+  self.print(
+    "AlchemyAdvisorProbe 库存预览: " .. preview.status
+      .. " linked=" .. tostring(#preview.linked)
+      .. " unlinked=" .. tostring(#preview.unlinked_cache)
+  )
+  if preview.status ~= "ok" then
+    return preview
+  end
+  for _, character in ipairs(preview.linked) do
+    for _, source in ipairs({ "bags", "character_bank" }) do
+      local resolved = character.sources[source]
+      local item_kind_count = 0
+      for _ in pairs(resolved.items) do item_kind_count = item_kind_count + 1 end
+      self.print(
+        "AlchemyAdvisorProbe 合并库存: owner=" .. character.owner_label
+          .. " source=" .. source
+          .. " origin=" .. resolved.origin
+          .. " itemKinds=" .. item_kind_count
+      )
+      for _, target in ipairs(core.TARGETS) do
+        local item = resolved.items[target.id]
+        self.print("AlchemyAdvisorProbe " .. target.name .. ": " .. tostring(item and item.quantity or 0))
+      end
+    end
+  end
+  return preview
+end
+
 function Entry:report_bank_status()
   local result = self.adapter:check_character_bank()
   if result.status == "ok" then
