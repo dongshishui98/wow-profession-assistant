@@ -85,6 +85,71 @@ function Adapter:read_auctionator_prices()
   return results
 end
 
+function Adapter:read_syndicator_inventory()
+  local syndicator = self.environment.syndicator
+  if type(self.environment.get_syndicator) == "function" then
+    local lookup_ok, current_syndicator = pcall(self.environment.get_syndicator)
+    if lookup_ok then
+      syndicator = current_syndicator
+    end
+  end
+  local api = syndicator and syndicator.API
+  if type(api) ~= "table"
+    or type(api.GetAllCharacters) ~= "function"
+    or type(api.GetByCharacterFullName) ~= "function" then
+    return { status = "unavailable" }
+  end
+
+  local characters_ok, character_names = pcall(api.GetAllCharacters)
+  if not characters_ok or type(character_names) ~= "table" then
+    return { status = "incompatible" }
+  end
+
+  local function add_container_items(destination, containers)
+    if type(containers) ~= "table" then
+      return true
+    end
+    for _, container in ipairs(containers) do
+      local slots = type(container) == "table" and (container.slots or container)
+      if type(slots) == "table" then
+        for _, item in ipairs(slots) do
+          if type(item) == "table" and item.itemID ~= nil then
+            if type(item.itemID) ~= "number" or item.itemID <= 0
+              or type(item.itemCount) ~= "number" or item.itemCount <= 0 then
+              return false
+            end
+            destination[item.itemID] = (destination[item.itemID] or 0) + item.itemCount
+          end
+        end
+      end
+    end
+    return true
+  end
+
+  local result = { status = "ok", characters = {}, character_count = 0 }
+  for _, character_name in ipairs(character_names) do
+    if type(character_name) ~= "string" then
+      return { status = "incompatible" }
+    end
+    local character_ok, character = pcall(api.GetByCharacterFullName, character_name)
+    if not character_ok or type(character) ~= "table" then
+      return { status = "incompatible" }
+    end
+    local entry = { bags = {}, character_bank = {} }
+    if not add_container_items(entry.bags, character.bags)
+      or not add_container_items(entry.character_bank, character.bank)
+      or not add_container_items(entry.character_bank, character.bankTabs) then
+      return { status = "incompatible" }
+    end
+    result.characters[character_name] = entry
+    result.character_count = result.character_count + 1
+  end
+  if result.character_count == 0 then
+    result.status = "empty"
+  end
+  return result
+end
+
 function Adapter:capture_open_profession_recipes()
   local environment = self.environment
   local api = environment.trade_skill_ui

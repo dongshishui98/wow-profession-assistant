@@ -680,4 +680,108 @@ test("shows the readable label instead of a GUID in inventory summaries", functi
   assert_equal("AlchemyAdvisorProbe 库存摘要: owner=呼哧嘿-哈哈 source=bags itemKinds=0 at=3", lines[1])
 end)
 
+test("normalizes Syndicator cached bags and character bank items per character", function()
+  local result = Adapter.new({
+    syndicator = {
+      API = {
+        GetAllCharacters = function() return { "呼哧嘿-哈哈" } end,
+        GetByCharacterFullName = function()
+          return {
+            bags = {
+              {
+                { itemID = 3819, itemCount = 2 },
+                { itemID = 3819, itemCount = 3 },
+              },
+            },
+            bank = {
+              {
+                { itemID = 3372, itemCount = 1 },
+              },
+            },
+            bankTabs = {
+              {
+                slots = {
+                  { itemID = 3372, itemCount = 2 },
+                },
+              },
+            },
+          }
+        end,
+      },
+    },
+  }):read_syndicator_inventory()
+
+  assert_equal("ok", result.status)
+  assert_equal(1, result.character_count)
+  assert_equal(5, result.characters["呼哧嘿-哈哈"].bags[3819])
+  assert_equal(3, result.characters["呼哧嘿-哈哈"].character_bank[3372])
+end)
+
+test("resolves Syndicator at command time when it loaded after the probe", function()
+  local result = Adapter.new({
+    get_syndicator = function()
+      return {
+        API = {
+          GetAllCharacters = function() return { "呼哧嘿-哼哧嘿" } end,
+          GetByCharacterFullName = function()
+            return { bags = { { { itemID = 250946, itemCount = 1 } } } }
+          end,
+        },
+      }
+    end,
+  }):read_syndicator_inventory()
+
+  assert_equal("ok", result.status)
+  assert_equal(1, result.characters["呼哧嘿-哼哧嘿"].bags[250946])
+end)
+
+test("summarizes Syndicator cache as a non-authoritative diagnostic", function()
+  local summary = Core.summarize_syndicator_inventory({
+    status = "ok",
+    character_count = 1,
+    characters = {
+      ["呼哧嘿-哈哈"] = {
+        bags = { [3819] = 2 },
+        character_bank = { [3372] = 3 },
+      },
+    },
+  })
+
+  assert_equal("ok", summary.status)
+  assert_equal(false, summary.authoritative)
+  assert_equal(1, summary.character_count)
+  assert_equal("呼哧嘿-哈哈", summary.characters[1].owner_label)
+  assert_equal(2, summary.characters[1].sources.bags[3819])
+  assert_equal(3, summary.characters[1].sources.character_bank[3372])
+end)
+
+test("reports Syndicator cache without writing an inventory snapshot", function()
+  local lines = {}
+  local db = {}
+  local entry = Entry.new({
+    db = db,
+    syndicator = {
+      API = {
+        GetAllCharacters = function() return { "呼哧嘿-哈哈" } end,
+        GetByCharacterFullName = function()
+          return {
+            bags = { { { itemID = 3819, itemCount = 2 } } },
+            bankTabs = { { slots = { { itemID = 3372, itemCount = 3 } } } },
+          }
+        end,
+      },
+    },
+    print = function(line) lines[#lines + 1] = line end,
+  })
+
+  entry:report_syndicator_inventory()
+
+  assert_equal("AlchemyAdvisorProbe Syndicator缓存: ok authoritative=false characters=1", lines[1])
+  assert_equal("AlchemyAdvisorProbe Syndicator角色: owner=呼哧嘿-哈哈 source=bags itemKinds=1", lines[2])
+  assert_equal("AlchemyAdvisorProbe 冬刺草: 2", lines[3])
+  assert_equal("AlchemyAdvisorProbe Syndicator角色: owner=呼哧嘿-哈哈 source=character_bank itemKinds=1", lines[7])
+  assert_equal("AlchemyAdvisorProbe 铅瓶: 3", lines[10])
+  assert_equal(nil, db.inventory_snapshots)
+end)
+
 finish()

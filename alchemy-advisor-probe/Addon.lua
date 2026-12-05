@@ -18,6 +18,8 @@ function Addon.register(environment)
       entry:report_inventory()
     elseif message == "inventoryowners" then
       entry:report_inventory_owners()
+    elseif message == "syndicatorinventory" then
+      entry:report_syndicator_inventory()
     elseif message == "bankstatus" then
       entry:report_bank_status()
     elseif message == "bankdiag" then
@@ -29,7 +31,7 @@ function Addon.register(environment)
     elseif message == "identity" then
       entry:report_identity()
     else
-      environment.print("AlchemyAdvisorProbe: 使用 sources、prices、recipes、recipeowners、inventory、inventoryowners、bankstatus、bankdiag、bankslots、bankinventory 或 identity")
+      environment.print("AlchemyAdvisorProbe: 使用 sources、prices、recipes、recipeowners、inventory、inventoryowners、syndicatorinventory、bankstatus、bankdiag、bankslots、bankinventory 或 identity")
     end
   end
 end
@@ -56,11 +58,13 @@ function Addon.register_wow_environment(wow)
   Addon.register({
     db = get_db(),
     auctionator = wow.Auctionator,
+    syndicator = wow.Syndicator,
     bank = wow.C_Bank,
     character_bank_type = wow.Enum and wow.Enum.BankType and wow.Enum.BankType.Character,
     c_addons = wow.C_AddOns,
     container = wow.C_Container,
     get_db = get_db,
+    get_syndicator = function() return wow.Syndicator end,
     get_player_identity = function()
       local unit_name = type(wow.UnitName) == "function" and wow.UnitName("player") or nil
       local full_name

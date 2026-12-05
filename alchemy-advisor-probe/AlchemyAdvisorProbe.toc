@@ -4,7 +4,7 @@
 ## Notes-zhCN: Auctionator 与 AlaTradeSkill 的只读兼容性探针。
 ## Author: Codex
 ## Version: 0.1.0
-## OptionalDeps: Auctionator, alaTradeSkill
+## OptionalDeps: Auctionator, alaTradeSkill, Syndicator
 ## SavedVariables: AlchemyAdvisorProbeDB
 
 Core.lua

@@ -112,6 +112,38 @@ function Entry:report_inventory_owners()
   return snapshots
 end
 
+function Entry:report_syndicator_inventory()
+  local core = _G.AlchemyAdvisorProbeCore or require("Core")
+  local summary = core.summarize_syndicator_inventory(self.adapter:read_syndicator_inventory())
+  self.print(
+    "AlchemyAdvisorProbe Syndicator缓存: " .. summary.status
+      .. " authoritative=" .. tostring(summary.authoritative)
+      .. " characters=" .. tostring(summary.character_count)
+  )
+  if summary.status ~= "ok" then
+    return summary
+  end
+
+  for _, character in ipairs(summary.characters) do
+    for _, source in ipairs({ "bags", "character_bank" }) do
+      local items = character.sources[source]
+      local item_kind_count = 0
+      for _ in pairs(items) do
+        item_kind_count = item_kind_count + 1
+      end
+      self.print(
+        "AlchemyAdvisorProbe Syndicator角色: owner=" .. character.owner_label
+          .. " source=" .. source
+          .. " itemKinds=" .. item_kind_count
+      )
+      for _, target in ipairs(core.TARGETS) do
+        self.print("AlchemyAdvisorProbe " .. target.name .. ": " .. tostring(items[target.id] or 0))
+      end
+    end
+  end
+  return summary
+end
+
 function Entry:report_bank_status()
   local result = self.adapter:check_character_bank()
   if result.status == "ok" then

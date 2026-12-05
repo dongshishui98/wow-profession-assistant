@@ -170,5 +170,32 @@ function Core.list_inventory_snapshots(db)
   return snapshots
 end
 
+function Core.summarize_syndicator_inventory(result)
+  local summary = {
+    status = result and result.status or "invalid",
+    authoritative = false,
+    character_count = 0,
+    characters = {},
+  }
+  if summary.status ~= "ok" then
+    return summary
+  end
+
+  for owner_label, character in pairs(result.characters or {}) do
+    summary.characters[#summary.characters + 1] = {
+      owner_label = owner_label,
+      sources = {
+        bags = character.bags or {},
+        character_bank = character.character_bank or {},
+      },
+    }
+  end
+  table.sort(summary.characters, function(left, right)
+    return left.owner_label < right.owner_label
+  end)
+  summary.character_count = #summary.characters
+  return summary
+end
+
 _G.AlchemyAdvisorProbeCore = Core
 return Core
