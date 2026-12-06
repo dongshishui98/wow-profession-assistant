@@ -1,4 +1,5 @@
 local Entry = _G.AlchemyAdvisorProbeEntry or require("WowEntry")
+local Panel = _G.AlchemyAdvisorProbePanel or require("Panel")
 
 local Addon = {}
 
@@ -26,6 +27,8 @@ function Addon.register(environment)
       entry:report_inventory_reconciliation_preview()
     elseif message == "materialgap" then
       entry:report_repair_potion_material_gap()
+    elseif message == "panel" then
+      entry:toggle_crafting_panel()
     elseif message == "bankstatus" then
       entry:report_bank_status()
     elseif message == "bankdiag" then
@@ -37,7 +40,7 @@ function Addon.register(environment)
     elseif message == "identity" then
       entry:report_identity()
     else
-      environment.print("AlchemyAdvisorProbe: 使用 sources、prices、recipes、recipeowners、inventory、inventoryowners、syndicatorinventory、inventorylink、inventorypreview、materialgap、bankstatus、bankdiag、bankslots、bankinventory 或 identity")
+      environment.print("AlchemyAdvisorProbe: 使用 panel、sources、prices、recipes、recipeowners、inventory、inventoryowners、syndicatorinventory、inventorylink、inventorypreview、materialgap、bankstatus、bankdiag、bankslots、bankinventory 或 identity")
     end
   end
 end
@@ -64,6 +67,7 @@ function Addon.register_wow_environment(wow)
   Addon.register({
     db = get_db(),
     auctionator = wow.Auctionator,
+    panel = Panel.new({ create_frame = wow.CreateFrame, parent = wow.UIParent }),
     syndicator = wow.Syndicator,
     bank = wow.C_Bank,
     character_bank_type = wow.Enum and wow.Enum.BankType and wow.Enum.BankType.Character,
@@ -71,6 +75,10 @@ function Addon.register_wow_environment(wow)
     container = wow.C_Container,
     get_db = get_db,
     get_syndicator = function() return wow.Syndicator end,
+    is_auction_house_open = function()
+      return (wow.AuctionHouseFrame and wow.AuctionHouseFrame:IsShown())
+        or (wow.AuctionFrame and wow.AuctionFrame:IsShown())
+    end,
     get_player_identity = function()
       local unit_name = type(wow.UnitName) == "function" and wow.UnitName("player") or nil
       local full_name

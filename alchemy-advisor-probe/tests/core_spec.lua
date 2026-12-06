@@ -1080,4 +1080,53 @@ test("does not search Auctionator when shopping list prerequisites are unavailab
   assert_equal(0, calls)
 end)
 
+test("builds the crafting panel model when toggling the panel", function()
+  local shown
+  local entry = Entry.new({
+    db = {
+      syndicator_owner_links = {
+        ["Player-main"] = { owner_id = "Player-main", owner_label = "呼哧嘿-哈哈", syndicator_owner = "呼哧嘿 哈哈-PvP" },
+      },
+    },
+    panel = { toggle = function(_, model) shown = model end },
+    auctionator = { API = { v1 = {
+      GetAuctionPriceByItemID = function(_, item_id) return item_id == 250946 and 10000 or 10 end,
+      GetAuctionAgeByItemID = function() return 0 end,
+      IsAuctionDataExactByItemID = function() return true end,
+    } } },
+    syndicator = { API = {
+      GetAllCharacters = function() return { "呼哧嘿 哈哈-PvP" } end,
+      GetByCharacterFullName = function() return { bankTabs = { { slots = { { itemID = 3372, itemCount = 33 } } } } } end,
+    } },
+    print = function() end,
+  })
+
+  entry:toggle_crafting_panel()
+
+  assert_equal("ok", shown.status)
+  assert_equal("修补药水", shown.recipes[1].name)
+  assert_equal(0, shown.recipes[1].materials[3372].missing)
+end)
+
+test("sends the selected panel recipe gaps to Auctionator", function()
+  local calls = {}
+  local entry = Entry.new({
+    is_auction_house_open = function() return true end,
+    auctionator = { API = { v1 = {
+      MultiSearchAdvanced = function(caller, terms) calls.caller, calls.terms = caller, terms end,
+    } } },
+    print = function() end,
+  })
+  local result = entry:search_panel_recipe({
+    material_list = {
+      { name = "冬刺草", missing = 2 },
+      { name = "铅瓶", missing = 0 },
+    },
+  })
+
+  assert_equal("ok", result.status)
+  assert_equal("AlchemyAdvisor", calls.caller)
+  assert_equal("冬刺草", calls.terms[1].searchString)
+end)
+
 finish()

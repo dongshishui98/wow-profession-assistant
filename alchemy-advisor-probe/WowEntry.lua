@@ -4,11 +4,49 @@ local Entry = {}
 Entry.__index = Entry
 
 function Entry.new(environment)
-  return setmetatable({
+  local entry = setmetatable({
     adapter = Adapter.new(environment),
     db = environment.db,
+    panel = environment.panel,
     print = environment.print,
+    panel_craft_count = 1,
   }, Entry)
+  if entry.panel then
+    entry.panel.on_search = function(recipe) entry:search_panel_recipe(recipe) end
+  end
+  return entry
+end
+
+function Entry:build_crafting_panel_model()
+  local core = _G.AlchemyAdvisorProbeCore or require("Core")
+  local preview = core.build_inventory_reconciliation_preview(
+    self.adapter:get_db(),
+    self.adapter:read_syndicator_inventory()
+  )
+  local pool = core.build_account_material_pool(preview)
+  return core.build_crafting_panel_model({
+    prices = self.adapter:read_auctionator_prices(),
+    pool = pool,
+    craft_count = self.panel_craft_count,
+  })
+end
+
+function Entry:toggle_crafting_panel()
+  local model = self:build_crafting_panel_model()
+  if self.panel and type(self.panel.toggle) == "function" then
+    self.panel:toggle(model)
+  else
+    self.print("AlchemyAdvisorProbe 面板: unavailable")
+  end
+  return model
+end
+
+function Entry:search_panel_recipe(recipe)
+  local result = self.adapter:open_temporary_shopping_list(recipe and recipe.material_list)
+  if self.panel and type(self.panel.set_status) == "function" then
+    self.panel:set_status(result.status)
+  end
+  return result
 end
 
 function Entry:report_sources()

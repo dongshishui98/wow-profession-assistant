@@ -9,5 +9,6 @@
 
 Core.lua
 WowAdapter.lua
+Panel.lua
 WowEntry.lua
 Addon.lua
