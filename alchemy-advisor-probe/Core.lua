@@ -13,6 +13,19 @@ Core.REPAIR_POTION_MATERIALS = {
   { item_id = 3372, name = "铅瓶", quantity = 1 },
 }
 
+Core.PANEL_PROFESSIONS = {
+  { name = "炼金术", enabled = true },
+  { name = "锻造", enabled = false },
+  { name = "附魔", enabled = false },
+  { name = "工程学", enabled = false },
+  { name = "制皮", enabled = false },
+  { name = "裁缝", enabled = false },
+  { name = "采矿", enabled = false },
+  { name = "烹饪", enabled = false },
+  { name = "急救", enabled = false },
+  { name = "毒药", enabled = false },
+}
+
 local SOURCE_NAMES = {
   Auctionator = "Auctionator",
   alaTradeSkill = "AlaTradeSkill",
@@ -344,6 +357,52 @@ function Core.build_repair_potion_material_gap(pool, craft_count)
     }
   end
   return result
+end
+
+function Core.build_crafting_panel_model(input)
+  if type(input) ~= "table" or type(input.pool) ~= "table" then
+    return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} }
+  end
+  local craft_count = input.craft_count or 1
+  local gap = Core.build_repair_potion_material_gap(input.pool, craft_count)
+  if gap.status ~= "ok" then
+    return { status = gap.status, professions = Core.PANEL_PROFESSIONS, recipes = {} }
+  end
+  local prices = input.prices or {}
+  local product_price = prices[250946]
+  local complete = product_price and product_price.status == "ok"
+  local materials = {}
+  local cost = 0
+  for _, material in ipairs(Core.REPAIR_POTION_MATERIALS) do
+    local material_gap = gap.materials[material.item_id]
+    local price = prices[material.item_id]
+    complete = complete and (price ~= nil and price.status == "ok")
+    local contribution_count = #((((input.pool.items or {})[material.item_id] or {}).contributions) or {})
+    materials[material.item_id] = {
+      item_id = material.item_id, name = material.name, per_craft = material.quantity,
+      required = material_gap.required, available = material_gap.available,
+      missing = material_gap.missing, source_count = contribution_count,
+    }
+    if price and price.status == "ok" then
+      cost = cost + material_gap.missing * price.unit_price_copper
+    end
+  end
+  local market = { complete = complete, status = complete and "ok" or "incomplete" }
+  if complete then
+    local sale_price = product_price.unit_price_copper * craft_count
+    local after_tax = math.floor(sale_price * 0.95)
+    market.sale_price = sale_price
+    market.after_tax = after_tax
+    market.cost = cost
+    market.profit = after_tax - cost
+    if cost > 0 then market.profit_rate = market.profit / cost * 100 end
+  end
+  local recipe = {
+    recipe_id = 2330, name = "修补药水", craft_count = craft_count,
+    materials = materials, material_list = {}, market = market,
+  }
+  for _, material in ipairs(Core.REPAIR_POTION_MATERIALS) do recipe.material_list[#recipe.material_list + 1] = materials[material.item_id] end
+  return { status = "ok", professions = Core.PANEL_PROFESSIONS, recipes = { recipe } }
 end
 
 _G.AlchemyAdvisorProbeCore = Core

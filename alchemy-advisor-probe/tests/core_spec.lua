@@ -1006,4 +1006,35 @@ test("routes the material gap command without collecting inventory", function()
   assert_equal("AlchemyAdvisorProbe 铅瓶: need=1 available=33 missing=0", lines[4])
 end)
 
+test("builds a repair potion crafting panel model with market data", function()
+  local model = Core.build_crafting_panel_model({
+    prices = {
+      [250946] = { status = "ok", unit_price_copper = 10000 },
+      [3819] = { status = "ok", unit_price_copper = 1000 },
+      [4625] = { status = "ok", unit_price_copper = 500 },
+      [3372] = { status = "ok", unit_price_copper = 10 },
+    },
+    pool = { status = "ok", items = { [3372] = { quantity = 33 } } },
+    craft_count = 1,
+  })
+
+  assert_equal("ok", model.status)
+  assert_equal("炼金术", model.professions[1].name)
+  assert_equal("修补药水", model.recipes[1].name)
+  assert_equal(0, model.recipes[1].materials[3372].missing)
+  assert_equal(true, model.recipes[1].market.complete)
+end)
+
+test("marks the crafting panel recipe market incomplete without all prices", function()
+  local model = Core.build_crafting_panel_model({
+    prices = { [250946] = { status = "ok", unit_price_copper = 10000 } },
+    pool = { status = "ok", items = {} },
+    craft_count = 1,
+  })
+
+  assert_equal(false, model.recipes[1].market.complete)
+  assert_equal("incomplete", model.recipes[1].market.status)
+  assert_equal(nil, model.recipes[1].market.profit_rate)
+end)
+
 finish()
