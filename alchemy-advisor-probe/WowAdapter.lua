@@ -85,6 +85,29 @@ function Adapter:read_auctionator_prices()
   return results
 end
 
+function Adapter:open_temporary_shopping_list(materials)
+  if type(self.environment.is_auction_house_open) ~= "function"
+    or self.environment.is_auction_house_open() ~= true then
+    return { status = "auction_house_closed" }
+  end
+  local auctionator = self.environment.auctionator
+  local api = auctionator and auctionator.API and auctionator.API.v1
+  if type(api) ~= "table" or type(api.MultiSearchAdvanced) ~= "function" then
+    return { status = "unavailable" }
+  end
+  local terms = {}
+  for _, material in ipairs(materials or {}) do
+    if type(material.name) == "string" and material.name ~= ""
+      and type(material.missing) == "number" and material.missing > 0 then
+      terms[#terms + 1] = { searchString = material.name, isExact = true, quantity = material.missing }
+    end
+  end
+  if #terms == 0 then return { status = "nothing_to_buy" } end
+  table.sort(terms, function(left, right) return left.searchString < right.searchString end)
+  local ok = pcall(api.MultiSearchAdvanced, "AlchemyAdvisor", terms)
+  return { status = ok and "ok" or "incompatible", term_count = #terms }
+end
+
 function Adapter:read_syndicator_inventory()
   local syndicator = self.environment.syndicator
   if type(self.environment.get_syndicator) == "function" then

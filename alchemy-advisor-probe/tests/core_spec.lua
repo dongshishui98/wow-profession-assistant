@@ -1037,4 +1037,47 @@ test("marks the crafting panel recipe market incomplete without all prices", fun
   assert_equal(nil, model.recipes[1].market.profit_rate)
 end)
 
+test("opens an Auctionator temporary shopping list from missing materials", function()
+  local calls = {}
+  local result = Adapter.new({
+    is_auction_house_open = function() return true end,
+    auctionator = { API = { v1 = {
+      MultiSearchAdvanced = function(caller, terms)
+        calls[1], calls[2] = caller, terms
+      end,
+    } } },
+  }):open_temporary_shopping_list({
+    { name = "火焰花", missing = 2 },
+    { name = "冬刺草", missing = 1 },
+    { name = "铅瓶", missing = 0 },
+  })
+
+  assert_equal("ok", result.status)
+  assert_equal("AlchemyAdvisor", calls[1])
+  assert_equal("冬刺草", calls[2][1].searchString)
+  assert_equal(1, calls[2][1].quantity)
+  assert_equal(true, calls[2][1].isExact)
+  assert_equal("火焰花", calls[2][2].searchString)
+end)
+
+test("does not search Auctionator when shopping list prerequisites are unavailable", function()
+  local calls = 0
+  local closed = Adapter.new({
+    is_auction_house_open = function() return false end,
+    auctionator = { API = { v1 = { MultiSearchAdvanced = function() calls = calls + 1 end } } },
+  }):open_temporary_shopping_list({ { name = "冬刺草", missing = 2 } })
+  local unavailable = Adapter.new({
+    is_auction_house_open = function() return true end,
+  }):open_temporary_shopping_list({ { name = "冬刺草", missing = 2 } })
+  local empty = Adapter.new({
+    is_auction_house_open = function() return true end,
+    auctionator = { API = { v1 = { MultiSearchAdvanced = function() calls = calls + 1 end } } },
+  }):open_temporary_shopping_list({ { name = "冬刺草", missing = 0 } })
+
+  assert_equal("auction_house_closed", closed.status)
+  assert_equal("unavailable", unavailable.status)
+  assert_equal("nothing_to_buy", empty.status)
+  assert_equal(0, calls)
+end)
+
 finish()
