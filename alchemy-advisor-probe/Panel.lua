@@ -53,6 +53,21 @@ function Panel:ensure_frame()
   local right = create("Frame", nil, frame, "BackdropTemplate")
   right:SetPoint("TOPLEFT", 388, -82); right:SetSize(498, 460)
   right:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+  local decrease = create("Button", nil, right, "UIPanelButtonTemplate")
+  decrease:SetSize(24, 22); decrease:SetPoint("TOPRIGHT", -86, -12); decrease:SetText("-")
+  local craftCount = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  craftCount:SetPoint("TOPRIGHT", -48, -16); craftCount:SetWidth(24); craftCount:SetJustifyH("CENTER")
+  local increase = create("Button", nil, right, "UIPanelButtonTemplate")
+  increase:SetSize(24, 22); increase:SetPoint("TOPRIGHT", -16, -12); increase:SetText("+")
+  decrease:SetScript("OnClick", function()
+    local recipe = self.model and self.model.recipes[1]
+    if self.on_craft_count_changed and recipe then self.on_craft_count_changed(math.max(1, recipe.craft_count - 1)) end
+  end)
+  increase:SetScript("OnClick", function()
+    local recipe = self.model and self.model.recipes[1]
+    if self.on_craft_count_changed and recipe then self.on_craft_count_changed(recipe.craft_count + 1) end
+  end)
+  frame.craft_count = craftCount
   frame.detail = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   frame.detail:SetPoint("TOPLEFT", 16, -14); frame.detail:SetJustifyH("LEFT"); frame.detail:SetWidth(462)
   frame.status = right:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -80,6 +95,7 @@ function Panel:render(model)
   local frame = self:ensure_frame()
   if not frame or not model or not model.recipes[1] then return end
   local recipe = model.recipes[1]
+  frame.craft_count:SetText(tostring(recipe.craft_count))
   local text = recipe.name .. "\n计划制作：" .. recipe.craft_count .. "\n\n"
   if recipe.market.complete then
     text = text .. "税后售价：" .. money(recipe.market.after_tax) .. "\n材料成本：" .. money(recipe.market.cost) .. "\n税后利润：" .. money(recipe.market.profit) .. "\n利润率：" .. string.format("%.2f%%", recipe.market.profit_rate or 0) .. "\n\n"

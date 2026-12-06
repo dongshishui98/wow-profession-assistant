@@ -1129,4 +1129,36 @@ test("sends the selected panel recipe gaps to Auctionator", function()
   assert_equal("冬刺草", calls.terms[1].searchString)
 end)
 
+test("rebuilds the panel model when craft count changes", function()
+  local rendered = {}
+  local panel = {
+    render = function(_, model) rendered[#rendered + 1] = model end,
+  }
+  local entry = Entry.new({
+    db = {
+      syndicator_owner_links = {
+        ["Player-main"] = { owner_id = "Player-main", owner_label = "呼哧嘿-哈哈", syndicator_owner = "呼哧嘿 哈哈-PvP" },
+      },
+    },
+    panel = panel,
+    auctionator = { API = { v1 = {
+      GetAuctionPriceByItemID = function(_, item_id) return item_id == 250946 and 10000 or 10 end,
+      GetAuctionAgeByItemID = function() return 0 end,
+      IsAuctionDataExactByItemID = function() return true end,
+    } } },
+    syndicator = { API = {
+      GetAllCharacters = function() return { "呼哧嘿 哈哈-PvP" } end,
+      GetByCharacterFullName = function() return { bankTabs = { { slots = { { itemID = 3372, itemCount = 33 } } } } } end,
+    } },
+    print = function() end,
+  })
+
+  local model = entry:set_panel_craft_count(2)
+
+  assert_equal("ok", model.status)
+  assert_equal(2, rendered[1].recipes[1].craft_count)
+  assert_equal(4, rendered[1].recipes[1].materials[3819].required)
+  assert_equal("function", type(panel.on_craft_count_changed))
+end)
+
 finish()

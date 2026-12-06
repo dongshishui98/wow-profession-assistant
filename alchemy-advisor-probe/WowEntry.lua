@@ -13,6 +13,7 @@ function Entry.new(environment)
   }, Entry)
   if entry.panel then
     entry.panel.on_search = function(recipe) entry:search_panel_recipe(recipe) end
+    entry.panel.on_craft_count_changed = function(count) entry:set_panel_craft_count(count) end
   end
   return entry
 end
@@ -37,6 +38,18 @@ function Entry:toggle_crafting_panel()
     self.panel:toggle(model)
   else
     self.print("AlchemyAdvisorProbe 面板: unavailable")
+  end
+  return model
+end
+
+function Entry:set_panel_craft_count(count)
+  if type(count) ~= "number" or count < 1 or count % 1 ~= 0 then
+    return { status = "invalid_craft_count" }
+  end
+  self.panel_craft_count = count
+  local model = self:build_crafting_panel_model()
+  if self.panel and type(self.panel.render) == "function" then
+    self.panel:render(model)
   end
   return model
 end
