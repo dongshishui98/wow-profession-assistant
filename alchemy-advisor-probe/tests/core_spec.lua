@@ -906,4 +906,22 @@ test("builds an account material pool from linked inventory only", function()
   assert_equal(nil, pool.items[3819].contributions[2])
 end)
 
+test("calculates repair potion material gaps from the account material pool", function()
+  local result = Core.build_repair_potion_material_gap({
+    status = "ok",
+    items = {
+      [3819] = { quantity = 1 },
+      [3372] = { quantity = 33 },
+      [250946] = { quantity = 1 },
+    },
+  }, 1)
+
+  assert_equal("ok", result.status)
+  assert_equal(2, result.materials[3819].required)
+  assert_equal(1, result.materials[3819].available)
+  assert_equal(1, result.materials[3819].missing)
+  assert_equal(2, result.materials[4625].missing)
+  assert_equal(0, result.materials[3372].missing)
+end)
+
 finish()

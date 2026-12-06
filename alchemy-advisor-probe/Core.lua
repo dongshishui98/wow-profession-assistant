@@ -7,6 +7,12 @@ Core.TARGETS = {
   { id = 250946, name = "修补药水" },
 }
 
+Core.REPAIR_POTION_MATERIALS = {
+  { item_id = 3819, name = "冬刺草", quantity = 2 },
+  { item_id = 4625, name = "火焰花", quantity = 2 },
+  { item_id = 3372, name = "铅瓶", quantity = 1 },
+}
+
 local SOURCE_NAMES = {
   Auctionator = "Auctionator",
   alaTradeSkill = "AlaTradeSkill",
@@ -313,6 +319,31 @@ function Core.build_account_material_pool(preview)
   end
 
   return pool
+end
+
+function Core.build_repair_potion_material_gap(pool, craft_count)
+  if type(pool) ~= "table" or pool.status ~= "ok"
+    or type(craft_count) ~= "number" or craft_count < 1 or craft_count % 1 ~= 0 then
+    return { status = "invalid" }
+  end
+
+  local result = {
+    status = "ok",
+    craft_count = craft_count,
+    materials = {},
+  }
+  for _, material in ipairs(Core.REPAIR_POTION_MATERIALS) do
+    local available = ((pool.items or {})[material.item_id] or {}).quantity or 0
+    local required = material.quantity * craft_count
+    result.materials[material.item_id] = {
+      item_id = material.item_id,
+      name = material.name,
+      required = required,
+      available = available,
+      missing = math.max(required - available, 0),
+    }
+  end
+  return result
 end
 
 _G.AlchemyAdvisorProbeCore = Core
