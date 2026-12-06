@@ -188,6 +188,42 @@ function Entry:report_inventory_reconciliation_preview()
   return preview
 end
 
+function Entry:report_repair_potion_material_gap()
+  local core = _G.AlchemyAdvisorProbeCore or require("Core")
+  local preview = core.build_inventory_reconciliation_preview(
+    self.adapter:get_db(),
+    self.adapter:read_syndicator_inventory()
+  )
+  local pool = core.build_account_material_pool(preview)
+  local result = core.build_repair_potion_material_gap(pool, 1)
+  if result.status ~= "ok" then
+    self.print("AlchemyAdvisorProbe 材料缺口: " .. result.status)
+    return result
+  end
+
+  local source_keys = {}
+  for _, item in pairs(pool.items) do
+    for _, contribution in ipairs(item.contributions) do
+      source_keys[contribution.owner_id .. "|" .. contribution.source] = true
+    end
+  end
+  local source_count = 0
+  for _ in pairs(source_keys) do source_count = source_count + 1 end
+  self.print(
+    "AlchemyAdvisorProbe 材料缺口: ok recipe=修补药水 crafts=1 sources=" .. tostring(source_count)
+  )
+  for _, material in ipairs(core.REPAIR_POTION_MATERIALS) do
+    local gap = result.materials[material.item_id]
+    self.print(
+      "AlchemyAdvisorProbe " .. material.name
+        .. ": need=" .. tostring(gap.required)
+        .. " available=" .. tostring(gap.available)
+        .. " missing=" .. tostring(gap.missing)
+    )
+  end
+  return result
+end
+
 function Entry:report_bank_status()
   local result = self.adapter:check_character_bank()
   if result.status == "ok" then

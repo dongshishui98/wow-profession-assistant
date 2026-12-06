@@ -924,4 +924,86 @@ test("calculates repair potion material gaps from the account material pool", fu
   assert_equal(0, result.materials[3372].missing)
 end)
 
+test("reports repair potion material gaps from reconciled account inventory", function()
+  local lines = {}
+  local entry = Entry.new({
+    db = {
+      syndicator_owner_links = {
+        ["Player-main"] = {
+          owner_id = "Player-main",
+          owner_label = "呼哧嘿-哈哈",
+          syndicator_owner = "呼哧嘿 哈哈-PvP",
+        },
+        ["Player-alt"] = {
+          owner_id = "Player-alt",
+          owner_label = "呼哧嘿-哼哧嘿",
+          syndicator_owner = "呼哧嘿 哼哧嘿-PvP",
+        },
+      },
+      inventory_snapshots = {
+        ["Player-alt"] = {
+          sources = {
+            bags = {
+              source = "bags",
+              items = { [250946] = { item_id = 250946, quantity = 1 } },
+            },
+          },
+        },
+      },
+    },
+    syndicator = {
+      API = {
+        GetAllCharacters = function() return { "呼哧嘿 哈哈-PvP", "呼哧嘿 哼哧嘿-PvP" } end,
+        GetByCharacterFullName = function(owner)
+          if owner == "呼哧嘿 哈哈-PvP" then
+            return { bankTabs = { { slots = { { itemID = 3372, itemCount = 33 } } } } }
+          end
+          return { bags = { { { itemID = 250946, itemCount = 9 } } } }
+        end,
+      },
+    },
+    print = function(line) lines[#lines + 1] = line end,
+  })
+
+  entry:report_repair_potion_material_gap()
+
+  assert_equal("AlchemyAdvisorProbe 材料缺口: ok recipe=修补药水 crafts=1 sources=2", lines[1])
+  assert_equal("AlchemyAdvisorProbe 冬刺草: need=2 available=0 missing=2", lines[2])
+  assert_equal("AlchemyAdvisorProbe 火焰花: need=2 available=0 missing=2", lines[3])
+  assert_equal("AlchemyAdvisorProbe 铅瓶: need=1 available=33 missing=0", lines[4])
+end)
+
+test("routes the material gap command without collecting inventory", function()
+  local slash_commands = {}
+  local slash_handlers = {}
+  local lines = {}
+  Addon.register({
+    db = {
+      syndicator_owner_links = {
+        ["Player-main"] = {
+          owner_id = "Player-main",
+          owner_label = "呼哧嘿-哈哈",
+          syndicator_owner = "呼哧嘿 哈哈-PvP",
+        },
+      },
+    },
+    syndicator = {
+      API = {
+        GetAllCharacters = function() return { "呼哧嘿 哈哈-PvP" } end,
+        GetByCharacterFullName = function()
+          return { bankTabs = { { slots = { { itemID = 3372, itemCount = 33 } } } } }
+        end,
+      },
+    },
+    print = function(line) lines[#lines + 1] = line end,
+    slash_commands = slash_commands,
+    slash_handlers = slash_handlers,
+  })
+
+  slash_handlers.ALCHEMYADVISORPROBE("materialgap")
+
+  assert_equal("AlchemyAdvisorProbe 材料缺口: ok recipe=修补药水 crafts=1 sources=1", lines[1])
+  assert_equal("AlchemyAdvisorProbe 铅瓶: need=1 available=33 missing=0", lines[4])
+end)
+
 finish()
