@@ -278,5 +278,42 @@ function Core.build_inventory_reconciliation_preview(db, syndicator_result)
   return preview
 end
 
+function Core.build_account_material_pool(preview)
+  local pool = {
+    status = preview and preview.status or "invalid",
+    items = {},
+  }
+  if pool.status ~= "ok" then
+    return pool
+  end
+
+  for _, character in ipairs(preview.linked or {}) do
+    for _, source in ipairs({ "bags", "character_bank" }) do
+      local resolved = character.sources and character.sources[source]
+      if resolved and (resolved.origin == "authoritative" or resolved.origin == "supplemental_cache") then
+        for item_id, item in pairs(resolved.items or {}) do
+          local quantity = item.quantity or 0
+          local entry = pool.items[item_id] or {
+            item_id = item_id,
+            quantity = 0,
+            contributions = {},
+          }
+          entry.quantity = entry.quantity + quantity
+          entry.contributions[#entry.contributions + 1] = {
+            owner_id = character.owner_id,
+            owner_label = character.owner_label,
+            source = source,
+            origin = resolved.origin,
+            quantity = quantity,
+          }
+          pool.items[item_id] = entry
+        end
+      end
+    end
+  end
+
+  return pool
+end
+
 _G.AlchemyAdvisorProbeCore = Core
 return Core

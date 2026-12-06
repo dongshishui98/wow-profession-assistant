@@ -877,4 +877,33 @@ test("reports a linked inventory preview without collecting inventory", function
   assert_equal("AlchemyAdvisorProbe 铅瓶: 3", lines[10])
 end)
 
+test("builds an account material pool from linked inventory only", function()
+  local pool = Core.build_account_material_pool({
+    status = "ok",
+    linked = {
+      {
+        owner_id = "Player-main",
+        owner_label = "呼哧嘿-哈哈",
+        sources = {
+          bags = { origin = "authoritative", items = { [3819] = { item_id = 3819, quantity = 2 } } },
+          character_bank = { origin = "supplemental_cache", items = { [3372] = { item_id = 3372, quantity = 33 } } },
+        },
+      },
+    },
+    unlinked_cache = {
+      {
+        owner_label = "未关联-PvP",
+        sources = { bags = { [3819] = { item_id = 3819, quantity = 99 } } },
+      },
+    },
+  })
+
+  assert_equal("ok", pool.status)
+  assert_equal(2, pool.items[3819].quantity)
+  assert_equal(33, pool.items[3372].quantity)
+  assert_equal(1, #pool.items[3372].contributions)
+  assert_equal("supplemental_cache", pool.items[3372].contributions[1].origin)
+  assert_equal(nil, pool.items[3819].contributions[2])
+end)
+
 finish()
