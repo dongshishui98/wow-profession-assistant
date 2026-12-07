@@ -1,6 +1,9 @@
 local Panel = {}
 Panel.__index = Panel
-Panel.MATERIAL_SCROLL_TOP = -150
+
+function Panel.material_scroll_top(detail_height)
+  return -14 - (detail_height or 0) - 10
+end
 
 local function money(value)
   value = value or 0
@@ -181,7 +184,7 @@ function Panel:ensure_frame()
   frame.detail = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   frame.detail:SetPoint("TOPLEFT", 16, -14); frame.detail:SetJustifyH("LEFT"); frame.detail:SetWidth(550)
   local scroll = create("ScrollFrame", nil, right, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", 12, Panel.MATERIAL_SCROLL_TOP); scroll:SetPoint("BOTTOMRIGHT", -28, 44)
+  scroll:SetPoint("TOPLEFT", 12, Panel.material_scroll_top(0)); scroll:SetPoint("BOTTOMRIGHT", -28, 44)
   local content = create("Frame", nil, scroll)
   content:SetSize(530, 1); scroll:SetScrollChild(content)
   frame.material_scroll, frame.material_content, frame.material_lines = scroll, content, {}
@@ -293,6 +296,7 @@ function Panel:render(model)
   local recipe = self:selected_recipe()
   if not recipe then
     frame.detail:SetText(model.status == "unavailable" and "配方数据暂不可用" or "没有符合当前筛选条件的配方")
+    frame.material_scroll:Hide()
     frame.search:SetEnabled(false)
     return
   end
@@ -304,6 +308,10 @@ function Panel:render(model)
   text = text .. product_location_text(recipe.product_locations)
   if not recipe.learned then text = text .. "\n配方获取：该版本暂无来源数据\n该配方尚未由账号角色学会" end
   frame.detail:SetText(text)
+  frame.material_scroll:ClearAllPoints()
+  frame.material_scroll:SetPoint("TOPLEFT", 12, Panel.material_scroll_top(frame.detail:GetStringHeight()))
+  frame.material_scroll:SetPoint("BOTTOMRIGHT", -28, 44)
+  frame.material_scroll:Show()
   self:render_material_allocations(frame, recipe.material_list)
   frame.search:SetEnabled(recipe.can_search_auction_house == true)
   frame.search:SetText(recipe.can_search_auction_house == true and "搜索拍卖行" or "尚未学会")

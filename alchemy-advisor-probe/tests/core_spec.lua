@@ -929,8 +929,9 @@ test("formats investment row values", function()
   assert_equal("8g 50s 0c", values.third)
 end)
 
-test("reserves vertical space for the recipe summary above material tables", function()
-  assert_equal(-150, Panel.MATERIAL_SCROLL_TOP)
+test("places material tables below the measured recipe summary", function()
+  assert_equal(-164, Panel.material_scroll_top(140))
+  assert_equal(-224, Panel.material_scroll_top(200))
 end)
 
 test("reports a linked inventory preview without collecting inventory", function()
