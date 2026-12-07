@@ -868,6 +868,26 @@ test("prefers authoritative snapshots and fills only missing sources from linked
   assert_equal("呼哧嘿 哼哧嘿-PvP", preview.unlinked_cache[1].owner_label)
 end)
 
+test("uses the current character's fresh backpack over an older saved snapshot", function()
+  local preview = Core.build_inventory_reconciliation_preview({
+    syndicator_owner_links = {
+      ["Player-current"] = { owner_id = "Player-current", owner_label = "当前角色", syndicator_owner = "当前角色-PvP" },
+    },
+    inventory_snapshots = {
+      ["Player-current"] = { sources = { bags = { source = "bags", items = {} } } },
+    },
+  }, {
+    status = "ok",
+    characters = { ["当前角色-PvP"] = { bags = { [13468] = 5 }, character_bank = {} } },
+  }, {
+    status = "ok",
+    snapshot = { owner_id = "Player-current", items = { [13468] = { item_id = 13468, quantity = 5 } } },
+  })
+
+  assert_equal("realtime", preview.linked[1].sources.bags.origin)
+  assert_equal(5, preview.linked[1].sources.bags.items[13468].quantity)
+end)
+
 test("pools linked character mail but excludes unlinked cache", function()
   local preview = Core.build_inventory_reconciliation_preview({
     syndicator_owner_links = { main = { owner_label = "主号", syndicator_owner = "主号-PvP" } },

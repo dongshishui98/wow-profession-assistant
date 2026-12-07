@@ -232,7 +232,7 @@ function Core.store_syndicator_owner_link(db, link)
   return { status = "ok", link = db.syndicator_owner_links[link.owner_id] }
 end
 
-function Core.build_inventory_reconciliation_preview(db, syndicator_result)
+function Core.build_inventory_reconciliation_preview(db, syndicator_result, current_inventory)
   local preview = { status = syndicator_result and syndicator_result.status or "invalid", linked = {}, unlinked_cache = {} }
   if preview.status ~= "ok" then
     return preview
@@ -267,7 +267,10 @@ function Core.build_inventory_reconciliation_preview(db, syndicator_result)
     linked_cache_owners[link.syndicator_owner] = true
     for _, source in ipairs({ "bags", "character_bank" }) do
       local snapshot = find_snapshot(owner_entry, source)
-      if snapshot then
+      if source == "bags" and current_inventory and current_inventory.status == "ok"
+        and current_inventory.snapshot and current_inventory.snapshot.owner_id == owner_id then
+        character.sources[source] = { origin = "realtime", items = current_inventory.snapshot.items or {} }
+      elseif snapshot then
         character.sources[source] = { origin = "authoritative", items = snapshot.items or {} }
       elseif cache_character then
         character.sources[source] = {

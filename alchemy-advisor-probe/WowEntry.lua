@@ -28,9 +28,11 @@ end
 
 function Entry:build_crafting_panel_model()
   local core = _G.AlchemyAdvisorProbeCore or require("Core")
+  local current_inventory = self.adapter:capture_backpack_inventory()
   local preview = core.build_inventory_reconciliation_preview(
     self.adapter:get_db(),
-    self.adapter:read_syndicator_inventory()
+    self.adapter:read_syndicator_inventory(),
+    current_inventory
   )
   local pool = core.build_account_material_pool(preview)
   if pool.status ~= "ok" then pool = { status = "ok", items = {} } end
