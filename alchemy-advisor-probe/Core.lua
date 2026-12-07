@@ -359,50 +359,90 @@ function Core.build_repair_potion_material_gap(pool, craft_count)
   return result
 end
 
+function Core.collect_learned_recipe_ids(db, profession_name)
+  local learned = {}
+  for _, snapshot in ipairs(Core.list_recipe_snapshots(db)) do
+    if snapshot.profession_name == profession_name then
+      for recipe_id in pairs(snapshot.recipes or {}) do learned[recipe_id] = true end
+    end
+  end
+  return learned
+end
+
+function Core.build_recipe_material_gap(pool, recipe, craft_count)
+  if type(pool) ~= "table" or pool.status ~= "ok" or type(recipe) ~= "table"
+    or type(recipe.materials) ~= "table" or type(craft_count) ~= "number" or craft_count < 1 or craft_count % 1 ~= 0 then
+    return { status = "invalid" }
+  end
+  local result = { status = "ok", materials = {} }
+  for _, material in ipairs(recipe.materials) do
+    if type(material.item_id) ~= "number" or type(material.quantity) ~= "number" then return { status = "invalid" } end
+    local pooled = (pool.items or {})[material.item_id] or {}
+    result.materials[material.item_id] = {
+      item_id = material.item_id, name = material.name, per_craft = material.quantity,
+      required = material.quantity * craft_count, available = pooled.quantity or 0,
+      missing = math.max(material.quantity * craft_count - (pooled.quantity or 0), 0),
+      source_count = #(pooled.contributions or {}),
+    }
+  end
+  return result
+end
+
 function Core.build_crafting_panel_model(input)
   if type(input) ~= "table" or type(input.pool) ~= "table" then
     return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} }
   end
   local craft_count = input.craft_count or 1
-  local gap = Core.build_repair_potion_material_gap(input.pool, craft_count)
-  if gap.status ~= "ok" then
-    return { status = gap.status, professions = Core.PANEL_PROFESSIONS, recipes = {} }
-  end
+  local catalog = input.catalog or { status = "ok", recipes = {
+    { recipe_id = 1251743, name = "修补药水", product_item_id = 250946, output_count = 1, materials = Core.REPAIR_POTION_MATERIALS },
+  } }
+  if catalog.status ~= "ok" then return { status = catalog.status, professions = Core.PANEL_PROFESSIONS, recipes = {} } end
+  local filter = input.filter or (input.catalog and "learned" or "all")
+  if filter ~= "all" and filter ~= "learned" then return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} } end
   local prices = input.prices or {}
-  local product_price = prices[250946]
-  local complete = product_price and product_price.status == "ok"
-  local materials = {}
-  local cost = 0
-  for _, material in ipairs(Core.REPAIR_POTION_MATERIALS) do
-    local material_gap = gap.materials[material.item_id]
-    local price = prices[material.item_id]
-    complete = complete and (price ~= nil and price.status == "ok")
-    local contribution_count = #((((input.pool.items or {})[material.item_id] or {}).contributions) or {})
-    materials[material.item_id] = {
-      item_id = material.item_id, name = material.name, per_craft = material.quantity,
-      required = material_gap.required, available = material_gap.available,
-      missing = material_gap.missing, source_count = contribution_count,
-    }
-    if price and price.status == "ok" then
-      cost = cost + material_gap.missing * price.unit_price_copper
+  local learned_recipe_ids = input.learned_recipe_ids or {}
+  local recipes = {}
+  for _, source in ipairs(catalog.recipes or {}) do
+    local learned = learned_recipe_ids[source.recipe_id] == true
+    if filter == "all" or learned or input.catalog == nil then
+      local gap = Core.build_recipe_material_gap(input.pool, source, craft_count)
+      if gap.status ~= "ok" then return { status = gap.status, professions = Core.PANEL_PROFESSIONS, recipes = {} } end
+      local product_price = prices[source.product_item_id]
+      local complete = product_price and product_price.status == "ok"
+      local cost = 0
+      local material_list = {}
+      for _, material in ipairs(source.materials) do
+        local entry = gap.materials[material.item_id]
+        local price = prices[material.item_id]
+        complete = complete and price and price.status == "ok"
+        if price and price.status == "ok" then cost = cost + entry.missing * price.unit_price_copper end
+        material_list[#material_list + 1] = entry
+      end
+      local market = { complete = complete == true, status = complete and "ok" or "incomplete" }
+      if complete then
+        local sale_price = product_price.unit_price_copper * (source.output_count or 1) * craft_count
+        market.sale_price, market.after_tax = sale_price, math.floor(sale_price * 0.95)
+        market.cost, market.profit = cost, market.after_tax - cost
+        if cost > 0 then market.profit_rate = market.profit / cost * 100 end
+      end
+      recipes[#recipes + 1] = {
+        recipe_id = source.recipe_id, name = source.name, product_item_id = source.product_item_id,
+        product_name = source.product_name, craft_count = craft_count, learned = learned,
+        can_search_auction_house = learned or input.catalog == nil,
+        materials = gap.materials, material_list = material_list, market = market,
+      }
     end
   end
-  local market = { complete = complete, status = complete and "ok" or "incomplete" }
-  if complete then
-    local sale_price = product_price.unit_price_copper * craft_count
-    local after_tax = math.floor(sale_price * 0.95)
-    market.sale_price = sale_price
-    market.after_tax = after_tax
-    market.cost = cost
-    market.profit = after_tax - cost
-    if cost > 0 then market.profit_rate = market.profit / cost * 100 end
-  end
-  local recipe = {
-    recipe_id = 2330, name = "修补药水", craft_count = craft_count,
-    materials = materials, material_list = {}, market = market,
-  }
-  for _, material in ipairs(Core.REPAIR_POTION_MATERIALS) do recipe.material_list[#recipe.material_list + 1] = materials[material.item_id] end
-  return { status = "ok", professions = Core.PANEL_PROFESSIONS, recipes = { recipe } }
+  table.sort(recipes, function(left, right)
+    if left.market.complete ~= right.market.complete then return left.market.complete end
+    local left_rate, right_rate = left.market.profit_rate or -math.huge, right.market.profit_rate or -math.huge
+    if left_rate ~= right_rate then return left_rate > right_rate end
+    local left_profit, right_profit = left.market.profit or -math.huge, right.market.profit or -math.huge
+    if left_profit ~= right_profit then return left_profit > right_profit end
+    if left.name ~= right.name then return left.name < right.name end
+    return left.recipe_id < right.recipe_id
+  end)
+  return { status = "ok", professions = Core.PANEL_PROFESSIONS, recipes = recipes, filter = filter }
 end
 
 _G.AlchemyAdvisorProbeCore = Core

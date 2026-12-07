@@ -1197,4 +1197,33 @@ test("reads an AlaTradeSkill alchemy recipe catalog", function()
   assert_equal("incompatible", incompatible.status)
 end)
 
+test("filters a crafting catalog by learned recipes", function()
+  local catalog = {
+    status = "ok",
+    recipes = {
+      { recipe_id = 1251743, name = "修补药水", product_item_id = 250946, output_count = 1, materials = { { item_id = 3819, name = "冬刺草", quantity = 2 } } },
+      { recipe_id = 9999, name = "未学药水", product_item_id = 9998, output_count = 1, materials = { { item_id = 9997, name = "未知草", quantity = 1 } } },
+    },
+  }
+  local input = {
+    catalog = catalog,
+    learned_recipe_ids = { [1251743] = true },
+    pool = { status = "ok", items = {} },
+    prices = {
+      [250946] = { status = "ok", unit_price_copper = 100 },
+      [3819] = { status = "ok", unit_price_copper = 10 },
+    },
+    craft_count = 1,
+  }
+  local learned = Core.build_crafting_panel_model(input)
+  input.filter = "all"
+  local all = Core.build_crafting_panel_model(input)
+
+  assert_equal(1, #learned.recipes)
+  assert_equal(2, #all.recipes)
+  assert_equal(true, all.recipes[1].learned)
+  assert_equal(false, all.recipes[2].learned)
+  assert_equal(false, all.recipes[2].can_search_auction_house)
+end)
+
 finish()
