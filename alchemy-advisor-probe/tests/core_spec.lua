@@ -1226,4 +1226,17 @@ test("filters a crafting catalog by learned recipes", function()
   assert_equal(false, all.recipes[2].can_search_auction_house)
 end)
 
+test("does not search Auctionator for an unlearned panel recipe", function()
+  local calls = 0
+  local entry = Entry.new({
+    is_auction_house_open = function() return true end,
+    auctionator = { API = { v1 = { MultiSearchAdvanced = function() calls = calls + 1 end } } },
+    print = function() end,
+  })
+  local result = entry:search_panel_recipe({ can_search_auction_house = false, material_list = { { name = "冬刺草", missing = 2 } } })
+
+  assert_equal("recipe_not_learned", result.status)
+  assert_equal(0, calls)
+end)
+
 finish()

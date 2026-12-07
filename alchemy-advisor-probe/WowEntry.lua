@@ -55,6 +55,11 @@ function Entry:set_panel_craft_count(count)
 end
 
 function Entry:search_panel_recipe(recipe)
+  if not recipe or recipe.can_search_auction_house == false then
+    local result = { status = "recipe_not_learned" }
+    if self.panel and type(self.panel.set_status) == "function" then self.panel:set_status(result.status) end
+    return result
+  end
   local result = self.adapter:open_temporary_shopping_list(recipe and recipe.material_list)
   if self.panel and type(self.panel.set_status) == "function" then
     self.panel:set_status(result.status)
