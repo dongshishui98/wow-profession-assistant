@@ -61,6 +61,13 @@ test("falls back to the legacy add-on loaded API", function()
   assert_equal(2, #calls)
 end)
 
+test("includes the reagent bag in live backpack scans", function()
+  local ids = Addon.build_backpack_container_ids({ BACKPACK_CONTAINER = 0, Enum = { BagIndex = { ReagentBag = 5 } } })
+
+  assert_equal(6, #ids)
+  assert_equal(5, ids[6])
+end)
+
 test("reports the two source statuses separately", function()
   local lines = {}
   local entry = Entry.new({

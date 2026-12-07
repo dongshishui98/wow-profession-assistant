@@ -3,6 +3,15 @@ local Panel = _G.AlchemyAdvisorProbePanel or require("Panel")
 
 local Addon = {}
 
+function Addon.build_backpack_container_ids(wow)
+  local ids = { wow.BACKPACK_CONTAINER or 0, 1, 2, 3, 4 }
+  local reagent_bag = wow.Enum and wow.Enum.BagIndex and wow.Enum.BagIndex.ReagentBag
+  if type(reagent_bag) == "number" then
+    ids[#ids + 1] = reagent_bag
+  end
+  return ids
+end
+
 function Addon.register(environment)
   local entry = Entry.new(environment)
   environment.slash_commands.SLASH_ALCHEMYADVISORPROBE1 = "/alchemyadvisorprobe"
@@ -108,7 +117,7 @@ function Addon.register_wow_environment(wow)
     end,
     now = type(wow.time) == "function" and wow.time or function() return nil end,
     player_name = player_name,
-    backpack_container_ids = { wow.BACKPACK_CONTAINER or 0, 1, 2, 3, 4 },
+    backpack_container_ids = Addon.build_backpack_container_ids(wow),
     bank_container_ids = bank_container_ids,
     realm = realm,
     print = function(message) wow.print("|cff33ff99" .. message .. "|r") end,
