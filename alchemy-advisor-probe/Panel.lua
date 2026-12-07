@@ -24,6 +24,22 @@ local function market_value(recipe, key)
   return money(recipe.market[key])
 end
 
+local function product_location_text(hints)
+  if not hints or #hints == 0 then return "\n制成品库存：|cffaaaaaa当前账号未记录该制成品库存|r\n" end
+  local labels = {
+    direct = "|cff55ee91本角色背包：可直接使用|r",
+    retrieve = "|cffffff55本角色银行：请去银行取出|r",
+    transfer = "|cff55bbff其他角色背包：请调取|r",
+    withdraw_transfer = "|cffffaa33其他角色银行：先取银行再寄送|r",
+    mail = "|cff99bbcc邮件在途|r",
+  }
+  local lines = { "\n制成品库存：" }
+  for _, hint in ipairs(hints) do
+    lines[#lines + 1] = string.format("%s × %d  %s", hint.owner_label or "未知角色", hint.quantity or 0, labels[hint.status] or "")
+  end
+  return table.concat(lines, "\n") .. "\n"
+end
+
 function Panel.new(environment)
   return setmetatable({ environment = environment, craft_count = 1 }, Panel)
 end
@@ -285,6 +301,7 @@ function Panel:render(model)
   if recipe.market.complete then
     text = text .. "税后售价：" .. money(recipe.market.after_tax) .. "\n材料成本：" .. money(recipe.market.cost) .. "\n税后利润：" .. money(recipe.market.profit) .. "\n利润率：" .. string.format("%.2f%%", recipe.market.profit_rate or 0) .. "\n\n"
   else text = text .. "价格数据不完整\n\n" end
+  text = text .. product_location_text(recipe.product_locations)
   if not recipe.learned then text = text .. "\n配方获取：该版本暂无来源数据\n该配方尚未由账号角色学会" end
   frame.detail:SetText(text)
   self:render_material_allocations(frame, recipe.material_list)

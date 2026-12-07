@@ -55,6 +55,7 @@ function Entry:build_crafting_panel_model()
     craft_count = self.panel_craft_count,
     sort_mode = self.panel_sort_mode,
     investment_copper = self.panel_investment_copper,
+    current_owner_id = self.adapter:get_current_owner().owner_id,
   }
   if catalog.status == "ok" then model_input.catalog = catalog end
   local model = core.build_crafting_panel_model(model_input)

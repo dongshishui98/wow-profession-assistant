@@ -898,6 +898,19 @@ test("builds per-character material allocation", function()
   assert_equal(3, allocation.rows[1].subtotal)
 end)
 
+test("builds product location hints by owner and source", function()
+  local pool = { status = "ok", items = { [250946] = { contributions = {
+    { owner_id = "main", owner_label = "主号", source = "bags", quantity = 2 },
+    { owner_id = "main", owner_label = "主号", source = "character_bank", quantity = 1 },
+    { owner_id = "alt", owner_label = "小号", source = "bags", quantity = 3 },
+  } } } }
+  local hints = Core.build_product_location_hints(pool, 250946, "main")
+  assert_equal("direct", hints[1].status)
+  assert_equal(2, hints[1].quantity)
+  assert_equal("retrieve", hints[2].status)
+  assert_equal("transfer", hints[3].status)
+end)
+
 test("formats missing allocation sources as dashes", function()
   local lines = Panel.format_material_allocation({
     name = "冬刺草", required = 2, available = 1, missing = 1,

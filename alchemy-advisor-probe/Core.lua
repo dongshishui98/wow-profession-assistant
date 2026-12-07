@@ -422,6 +422,29 @@ function Core.build_material_allocation(pool, material)
   return result
 end
 
+function Core.build_product_location_hints(pool, item_id, current_owner_id)
+  local item = pool and pool.items and pool.items[item_id]
+  local hints = {}
+  for _, contribution in ipairs(item and item.contributions or {}) do
+    if contribution.quantity and contribution.quantity > 0 then
+      local status
+      if contribution.owner_id == current_owner_id then
+        status = contribution.source == "bags" and "direct" or contribution.source == "character_bank" and "retrieve" or "mail"
+      else
+        status = contribution.source == "bags" and "transfer" or contribution.source == "character_bank" and "withdraw_transfer" or "mail"
+      end
+      hints[#hints + 1] = { owner_id = contribution.owner_id, owner_label = contribution.owner_label,
+        source = contribution.source, quantity = contribution.quantity, status = status }
+    end
+  end
+  local order = { direct = 1, retrieve = 2, transfer = 3, withdraw_transfer = 4, mail = 5 }
+  table.sort(hints, function(left, right)
+    if order[left.status] ~= order[right.status] then return order[left.status] < order[right.status] end
+    return left.owner_label < right.owner_label
+  end)
+  return hints
+end
+
 function Core.build_investment_plan(recipe, pool_items, prices, product_price, budget_copper)
   if type(recipe) ~= "table" or type(pool_items) ~= "table" or type(prices) ~= "table"
     or type(product_price) ~= "table" or product_price.status ~= "ok"
@@ -496,6 +519,7 @@ function Core.build_crafting_panel_model(input)
         product_name = source.product_name, craft_count = craft_count, learned = learned,
         can_search_auction_house = learned or input.catalog == nil,
         materials = gap.materials, material_list = material_list, market = market, investment = investment,
+        product_locations = Core.build_product_location_hints(input.pool, source.product_item_id, input.current_owner_id),
       }
     end
   end
