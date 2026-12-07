@@ -1141,6 +1141,7 @@ test("rebuilds the panel model when craft count changes", function()
       },
     },
     panel = panel,
+    c_item = { GetItemIconByID = function(item_id) return item_id == 250946 and 123 end },
     auctionator = { API = { v1 = {
       GetAuctionPriceByItemID = function(_, item_id) return item_id == 250946 and 10000 or 10 end,
       GetAuctionAgeByItemID = function() return 0 end,
@@ -1219,6 +1220,7 @@ test("filters a crafting catalog by learned recipes", function()
   input.filter = "all"
   local all = Core.build_crafting_panel_model(input)
 
+  assert_equal("ok", learned.status)
   assert_equal(1, #learned.recipes)
   assert_equal(2, #all.recipes)
   assert_equal(true, all.recipes[1].learned)
@@ -1251,6 +1253,57 @@ test("reads requested Auctionator item prices", function()
   assert_equal("ok", results[9998].status)
   assert_equal(42, results[9998].unit_price_copper)
   assert_equal(nil, results[3819])
+end)
+
+test("reads item icons through the modern API with a legacy fallback", function()
+  local modern = Adapter.new({ c_item = { GetItemIconByID = function(id) return id == 250946 and 123 end } })
+  local legacy = Adapter.new({ get_item_icon = function(id) return id == 250946 and 456 end })
+
+  assert_equal(123, modern:read_item_icon(250946))
+  assert_equal(456, legacy:read_item_icon(250946))
+  assert_equal(nil, Adapter.new({}):read_item_icon(250946))
+end)
+
+test("switches the panel between learned and all AlaTradeSkill recipes", function()
+  local rendered = {}
+  local agent = {
+    T_TradeSkill_ID = { [4] = 2259 },
+    T_TradeSkill_RecipeList = { [4] = { 1251743, 9999 } },
+    get_info_by_sid = function(recipe_id) return { nil, nil, 4, recipe_id, recipe_id == 1251743 and 250946 or 9998 } end,
+    get_cid_by_sid = function(recipe_id) return recipe_id == 1251743 and 250946 or 9998 end,
+    get_reagents_by_sid = function(recipe_id)
+      if recipe_id == 1251743 then return { 3819 }, { 2 } end
+      return { 9997 }, { 1 }
+    end,
+    get_num_made_by_sid = function() return 1 end,
+    spell_name_s = function(recipe_id) return recipe_id == 1251743 and "修补药水" or "未学药水" end,
+    item_name_s = function(item_id) return ({ [250946] = "修补药水", [9998] = "未学药水", [3819] = "冬刺草", [9997] = "未知草" })[item_id] end,
+  }
+  local panel = { render = function(_, model) rendered[#rendered + 1] = model end }
+  local entry = Entry.new({
+    db = { recipe_snapshots = { main = { owner_key = "main", profession_name = "炼金术", recipes = { [1251743] = true } } } },
+    panel = panel,
+    c_item = { GetItemIconByID = function(item_id) return item_id == 250946 and 123 end },
+    get_alatradeskill_private = function() return { DT = { DataAgent = agent } } end,
+    print = function() end,
+  })
+
+  local learned = entry:build_crafting_panel_model()
+  local all = entry:set_panel_filter("all")
+  local selected = entry:select_panel_recipe(9999)
+
+  assert_equal(true, Core.collect_learned_recipe_ids(entry.adapter:get_db(), "炼金术")[1251743])
+  assert_equal("ok", learned.status)
+  assert_equal(1, #learned.recipes)
+  assert_equal("learned", learned.filter)
+  assert_equal("ok", all.status)
+  assert_equal(2, #all.recipes)
+  assert_equal(123, all.recipes[1].icon)
+  assert_equal(false, all.recipes[2].learned)
+  assert_equal(9999, selected.selected_recipe_id)
+  assert_equal("function", type(panel.on_filter_changed))
+  assert_equal("function", type(panel.on_recipe_selected))
+  assert_equal(2, #rendered)
 end)
 
 finish()

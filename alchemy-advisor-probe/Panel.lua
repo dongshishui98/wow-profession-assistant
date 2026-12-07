@@ -3,7 +3,14 @@ Panel.__index = Panel
 
 local function money(value)
   value = value or 0
-  return string.format("%dg %ds %dc", math.floor(value / 10000), math.floor(value / 100) % 100, value % 100)
+  local sign = value < 0 and "-" or ""
+  value = math.abs(value)
+  return sign .. string.format("%dg %ds %dc", math.floor(value / 10000), math.floor(value / 100) % 100, value % 100)
+end
+
+local function market_value(recipe, key)
+  if not recipe.market or not recipe.market.complete or recipe.market[key] == nil then return "--" end
+  return money(recipe.market[key])
 end
 
 function Panel.new(environment)
@@ -43,12 +50,46 @@ function Panel:ensure_frame()
   left:SetPoint("TOPLEFT", 14, -82); left:SetSize(360, 460)
   left:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
   local listTitle = left:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  listTitle:SetPoint("TOPLEFT", 12, -12); listTitle:SetText("配方（税后利润率）")
-  local row = create("Button", nil, left, "UIPanelButtonTemplate")
-  row:SetSize(330, 34); row:SetPoint("TOPLEFT", 12, -42)
-  row:SetText("修补药水")
-  row:SetScript("OnClick", function() self:render(self.model) end)
-  frame.recipe_row = row
+  listTitle:SetPoint("TOPLEFT", 12, -12); listTitle:SetText("配方")
+  local columns = left:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  columns:SetPoint("TOPRIGHT", -12, -14); columns:SetText("税后售价    税后利润    利润率")
+  local filter = create("Button", nil, left, "UIPanelButtonTemplate")
+  filter:SetSize(92, 22); filter:SetPoint("TOPRIGHT", -12, -7)
+  filter:SetScript("OnClick", function()
+    if not self.model then return end
+    if self.on_filter_changed then
+      self.on_filter_changed(self.model.filter == "all" and "learned" or "all")
+    end
+  end)
+  frame.filter = filter
+  frame.recipe_rows = {}
+  for index = 1, 11 do
+    local row = create("Button", nil, left, "BackdropTemplate")
+    row:SetSize(330, 34); row:SetPoint("TOPLEFT", 12, -42 - (index - 1) * 37)
+    row:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+    row:SetBackdropColor(0, 0, 0, 0)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(30, 30); row.icon:SetPoint("LEFT", 2, 0)
+    row.name_text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.name_text:SetPoint("LEFT", row.icon, "RIGHT", 6, 0); row.name_text:SetWidth(100); row.name_text:SetJustifyH("LEFT")
+    row.sale_text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.sale_text:SetPoint("LEFT", row, "LEFT", 142, 0); row.sale_text:SetWidth(58); row.sale_text:SetJustifyH("RIGHT")
+    row.profit_text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.profit_text:SetPoint("LEFT", row, "LEFT", 204, 0); row.profit_text:SetWidth(58); row.profit_text:SetJustifyH("RIGHT")
+    row.rate_text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.rate_text:SetPoint("LEFT", row, "LEFT", 266, 0); row.rate_text:SetWidth(60); row.rate_text:SetJustifyH("RIGHT")
+    row:SetScript("OnEnter", function(button)
+      if not button.selected then button:SetBackdropColor(1, .82, .1, .10) end
+    end)
+    row:SetScript("OnLeave", function(button)
+      if not button.selected then button:SetBackdropColor(0, 0, 0, 0) end
+    end)
+    row:SetScript("OnClick", function(button)
+      if self.on_recipe_selected and button.recipe_id then self.on_recipe_selected(button.recipe_id) end
+    end)
+    row:Hide()
+    frame.recipe_rows[index] = row
+  end
 
   local right = create("Frame", nil, frame, "BackdropTemplate")
   right:SetPoint("TOPLEFT", 388, -82); right:SetSize(498, 460)
@@ -60,11 +101,11 @@ function Panel:ensure_frame()
   local increase = create("Button", nil, right, "UIPanelButtonTemplate")
   increase:SetSize(24, 22); increase:SetPoint("TOPRIGHT", -16, -12); increase:SetText("+")
   decrease:SetScript("OnClick", function()
-    local recipe = self.model and self.model.recipes[1]
+    local recipe = self:selected_recipe()
     if self.on_craft_count_changed and recipe then self.on_craft_count_changed(math.max(1, recipe.craft_count - 1)) end
   end)
   increase:SetScript("OnClick", function()
-    local recipe = self.model and self.model.recipes[1]
+    local recipe = self:selected_recipe()
     if self.on_craft_count_changed and recipe then self.on_craft_count_changed(recipe.craft_count + 1) end
   end)
   frame.craft_count = craftCount
@@ -76,12 +117,21 @@ function Panel:ensure_frame()
   search:SetSize(130, 26); search:SetPoint("BOTTOMRIGHT", -16, 10)
   search:SetText("搜索拍卖行")
   search:SetScript("OnClick", function()
-    if self.on_search and self.model and self.model.recipes[1] then self.on_search(self.model.recipes[1]) end
+    local recipe = self:selected_recipe()
+    if self.on_search and recipe then self.on_search(recipe) end
   end)
   frame.search = search
   frame:Hide()
   self.frame = frame
   return frame
+end
+
+function Panel:selected_recipe()
+  if not self.model then return nil end
+  for _, recipe in ipairs(self.model.recipes or {}) do
+    if recipe.recipe_id == self.model.selected_recipe_id then return recipe end
+  end
+  return self.model.recipes and self.model.recipes[1] or nil
 end
 
 function Panel:toggle(model)
@@ -93,16 +143,44 @@ end
 function Panel:render(model)
   self.model = model
   local frame = self:ensure_frame()
-  if not frame or not model or not model.recipes[1] then return end
-  local recipe = model.recipes[1]
+  if not frame or not model then return end
+  frame.filter:SetText(model.filter == "all" and "全部配方 ▼" or "仅已学 ▼")
+  for index, row in ipairs(frame.recipe_rows) do
+    local listed = model.recipes[index]
+    if listed then
+      row.recipe_id = listed.recipe_id
+      row.selected = listed.recipe_id == model.selected_recipe_id
+      row.icon:SetTexture(listed.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+      row.name_text:SetText(listed.name)
+      row.sale_text:SetText(market_value(listed, "after_tax"))
+      row.profit_text:SetText(market_value(listed, "profit"))
+      row.rate_text:SetText(listed.market and listed.market.complete and listed.market.profit_rate and string.format("%.2f%%", listed.market.profit_rate) or "--")
+      row:SetAlpha(listed.learned and 1 or .5)
+      row:SetBackdropColor(row.selected and 1 or 0, row.selected and .82 or 0, row.selected and .1 or 0, row.selected and .18 or 0)
+      row:Show()
+    else
+      row.recipe_id = nil
+      row.selected = false
+      row:Hide()
+    end
+  end
+  local recipe = self:selected_recipe()
+  if not recipe then
+    frame.detail:SetText(model.status == "unavailable" and "配方数据暂不可用" or "没有符合当前筛选条件的配方")
+    frame.search:SetEnabled(false)
+    return
+  end
   frame.craft_count:SetText(tostring(recipe.craft_count))
-  local text = recipe.name .. "\n计划制作：" .. recipe.craft_count .. "\n\n"
+  local text = recipe.name .. (recipe.learned and "（已学）" or "（未学）") .. "\n计划制作：" .. recipe.craft_count .. "\n\n"
   if recipe.market.complete then
     text = text .. "税后售价：" .. money(recipe.market.after_tax) .. "\n材料成本：" .. money(recipe.market.cost) .. "\n税后利润：" .. money(recipe.market.profit) .. "\n利润率：" .. string.format("%.2f%%", recipe.market.profit_rate or 0) .. "\n\n"
   else text = text .. "价格数据不完整\n\n" end
   text = text .. "材料（需求 / 库存 / 缺口）\n"
   for _, material in ipairs(recipe.material_list) do text = text .. material.name .. "  " .. material.required .. " / " .. material.available .. " / " .. material.missing .. "\n" end
+  if not recipe.learned then text = text .. "\n配方获取：该版本暂无来源数据\n该配方尚未由账号角色学会" end
   frame.detail:SetText(text)
+  frame.search:SetEnabled(recipe.can_search_auction_house == true)
+  frame.search:SetText(recipe.can_search_auction_house == true and "搜索拍卖行" or "尚未学会")
 end
 
 function Panel:set_status(status)
@@ -114,6 +192,7 @@ function Panel:set_status(status)
     unavailable = "Auctionator 购物接口不可用",
     nothing_to_buy = "当前没有需要采购的材料",
     incompatible = "无法创建 Auctionator 临时清单",
+    recipe_not_learned = "该配方尚未由账号角色学会",
   }
   frame.status:SetText(labels[status] or tostring(status))
 end

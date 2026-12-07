@@ -68,6 +68,8 @@ function Addon.register_wow_environment(wow)
     db = get_db(),
     auctionator = wow.Auctionator,
     panel = Panel.new({ create_frame = wow.CreateFrame, parent = wow.UIParent }),
+    c_item = wow.C_Item,
+    get_item_icon = wow.GetItemIcon,
     syndicator = wow.Syndicator,
     bank = wow.C_Bank,
     character_bank_type = wow.Enum and wow.Enum.BankType and wow.Enum.BankType.Character,

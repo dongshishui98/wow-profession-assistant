@@ -10,10 +10,14 @@ function Entry.new(environment)
     panel = environment.panel,
     print = environment.print,
     panel_craft_count = 1,
+    panel_filter = "learned",
+    panel_selected_recipe_id = nil,
   }, Entry)
   if entry.panel then
     entry.panel.on_search = function(recipe) entry:search_panel_recipe(recipe) end
     entry.panel.on_craft_count_changed = function(count) entry:set_panel_craft_count(count) end
+    entry.panel.on_filter_changed = function(filter) entry:set_panel_filter(filter) end
+    entry.panel.on_recipe_selected = function(recipe_id) entry:select_panel_recipe(recipe_id) end
   end
   return entry
 end
@@ -25,11 +29,54 @@ function Entry:build_crafting_panel_model()
     self.adapter:read_syndicator_inventory()
   )
   local pool = core.build_account_material_pool(preview)
-  return core.build_crafting_panel_model({
-    prices = self.adapter:read_auctionator_prices(),
+  if pool.status ~= "ok" then pool = { status = "ok", items = {} } end
+  local catalog = self.adapter:read_alatradeskill_recipes()
+  local item_ids, seen = {}, {}
+  if catalog.status == "ok" then
+    for _, recipe in ipairs(catalog.recipes) do
+      for _, item_id in ipairs({ recipe.product_item_id }) do
+        if not seen[item_id] then seen[item_id] = true; item_ids[#item_ids + 1] = item_id end
+      end
+      for _, material in ipairs(recipe.materials) do
+        if not seen[material.item_id] then seen[material.item_id] = true; item_ids[#item_ids + 1] = material.item_id end
+      end
+    end
+  end
+  local model_input = {
+    learned_recipe_ids = core.collect_learned_recipe_ids(self.adapter:get_db(), "炼金术"),
+    filter = self.panel_filter,
+    selected_recipe_id = self.panel_selected_recipe_id,
+    prices = self.adapter:read_auctionator_prices(item_ids),
     pool = pool,
     craft_count = self.panel_craft_count,
-  })
+  }
+  if catalog.status == "ok" then model_input.catalog = catalog end
+  local model = core.build_crafting_panel_model(model_input)
+  if model.status == "ok" then
+    for _, recipe in ipairs(model.recipes) do
+      recipe.icon = self.adapter:read_item_icon(recipe.product_item_id)
+    end
+  end
+  return model
+end
+
+function Entry:render_crafting_panel()
+  local model = self:build_crafting_panel_model()
+  self.panel_selected_recipe_id = model.selected_recipe_id
+  if self.panel and type(self.panel.render) == "function" then self.panel:render(model) end
+  return model
+end
+
+function Entry:set_panel_filter(filter)
+  if filter ~= "learned" and filter ~= "all" then return { status = "invalid_filter" } end
+  self.panel_filter = filter
+  return self:render_crafting_panel()
+end
+
+function Entry:select_panel_recipe(recipe_id)
+  if type(recipe_id) ~= "number" then return { status = "invalid_recipe" } end
+  self.panel_selected_recipe_id = recipe_id
+  return self:render_crafting_panel()
 end
 
 function Entry:toggle_crafting_panel()
@@ -47,11 +94,7 @@ function Entry:set_panel_craft_count(count)
     return { status = "invalid_craft_count" }
   end
   self.panel_craft_count = count
-  local model = self:build_crafting_panel_model()
-  if self.panel and type(self.panel.render) == "function" then
-    self.panel:render(model)
-  end
-  return model
+  return self:render_crafting_panel()
 end
 
 function Entry:search_panel_recipe(recipe)

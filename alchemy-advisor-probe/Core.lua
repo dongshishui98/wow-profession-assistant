@@ -442,7 +442,16 @@ function Core.build_crafting_panel_model(input)
     if left.name ~= right.name then return left.name < right.name end
     return left.recipe_id < right.recipe_id
   end)
-  return { status = "ok", professions = Core.PANEL_PROFESSIONS, recipes = recipes, filter = filter }
+  local selected_recipe_id = input.selected_recipe_id
+  local selected_found = false
+  for _, recipe in ipairs(recipes) do
+    if recipe.recipe_id == selected_recipe_id then selected_found = true break end
+  end
+  if not selected_found then selected_recipe_id = recipes[1] and recipes[1].recipe_id or nil end
+  return {
+    status = "ok", professions = Core.PANEL_PROFESSIONS, recipes = recipes,
+    filter = filter, selected_recipe_id = selected_recipe_id,
+  }
 end
 
 _G.AlchemyAdvisorProbeCore = Core

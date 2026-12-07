@@ -18,6 +18,20 @@ function Adapter:get_db()
   return self.environment.db
 end
 
+function Adapter:read_item_icon(item_id)
+  if type(item_id) ~= "number" or item_id <= 0 then return nil end
+  local c_item = self.environment.c_item
+  if type(c_item) == "table" and type(c_item.GetItemIconByID) == "function" then
+    local ok, icon = pcall(c_item.GetItemIconByID, item_id)
+    if ok and icon then return icon end
+  end
+  if type(self.environment.get_item_icon) == "function" then
+    local ok, icon = pcall(self.environment.get_item_icon, item_id)
+    if ok and icon then return icon end
+  end
+  return nil
+end
+
 function Adapter:get_current_owner()
   local environment = self.environment
   local owner = {
