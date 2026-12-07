@@ -908,6 +908,10 @@ test("formats missing allocation sources as dashes", function()
   assert_equal("0", lines.rows[1].mail)
 end)
 
+test("reserves vertical space for the recipe summary above material tables", function()
+  assert_equal(-150, Panel.MATERIAL_SCROLL_TOP)
+end)
+
 test("reports a linked inventory preview without collecting inventory", function()
   local lines = {}
   local entry = Entry.new({

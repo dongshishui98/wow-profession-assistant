@@ -1,5 +1,6 @@
 local Panel = {}
 Panel.__index = Panel
+Panel.MATERIAL_SCROLL_TOP = -150
 
 local function money(value)
   value = value or 0
@@ -127,7 +128,7 @@ function Panel:ensure_frame()
   frame.detail = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   frame.detail:SetPoint("TOPLEFT", 16, -14); frame.detail:SetJustifyH("LEFT"); frame.detail:SetWidth(550)
   local scroll = create("ScrollFrame", nil, right, "UIPanelScrollFrameTemplate")
-  scroll:SetPoint("TOPLEFT", 12, -62); scroll:SetPoint("BOTTOMRIGHT", -28, 44)
+  scroll:SetPoint("TOPLEFT", 12, Panel.MATERIAL_SCROLL_TOP); scroll:SetPoint("BOTTOMRIGHT", -28, 44)
   local content = create("Frame", nil, scroll)
   content:SetSize(530, 1); scroll:SetScrollChild(content)
   frame.material_scroll, frame.material_content, frame.material_lines = scroll, content, {}
