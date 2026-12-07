@@ -208,6 +208,35 @@ function Adapter:open_temporary_shopping_list(materials)
   return { status = ok and "ok" or "incompatible", term_count = #terms }
 end
 
+function Adapter:request_auctionator_full_scan()
+  if type(self.environment.is_auction_house_open) ~= "function"
+    or self.environment.is_auction_house_open() ~= true then
+    return { status = "auction_house_closed" }
+  end
+
+  local frame
+  if type(self.environment.get_auctionator_full_scan_frame) == "function" then
+    local ok, value = pcall(self.environment.get_auctionator_full_scan_frame)
+    if ok then frame = value end
+  end
+  if type(frame) ~= "table" then
+    local auctionator = self.environment.auctionator
+    frame = auctionator and auctionator.State and auctionator.State.FullScanFrameRef
+  end
+  if type(frame) ~= "table" or type(frame.InitiateScan) ~= "function" then
+    return { status = "unavailable" }
+  end
+
+  if type(frame.CanInitiate) == "function" then
+    local ready_ok, ready = pcall(frame.CanInitiate, frame)
+    if not ready_ok then return { status = "incompatible" } end
+    if ready ~= true then return { status = "cooldown" } end
+  end
+
+  local scan_ok = pcall(frame.InitiateScan, frame)
+  return { status = scan_ok and "ok" or "incompatible" }
+end
+
 function Adapter:read_syndicator_inventory()
   local syndicator = self.environment.syndicator
   if type(self.environment.get_syndicator) == "function" then

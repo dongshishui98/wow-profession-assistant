@@ -68,6 +68,51 @@ test("includes the reagent bag in live backpack scans", function()
   assert_equal(5, ids[6])
 end)
 
+test("installs auction and alchemy entry buttons that open the shared panel", function()
+  local buttons, opened = {}, 0
+  local function create_button()
+    local button = { scripts = {} }
+    function button:SetSize() end
+    function button:SetPoint() end
+    function button:SetText() end
+    function button:SetScript(event, handler) self.scripts[event] = handler end
+    buttons[#buttons + 1] = button
+    return button
+  end
+  local entry = { toggle_crafting_panel = function() opened = opened + 1 end }
+  Addon.install_entry_points({
+    create_frame = create_button,
+    get_auction_house_frame = function() return {} end,
+    get_profession_frame = function() return {} end,
+    is_alchemy_profession_open = function() return true end,
+  }, entry)
+
+  assert_equal(2, #buttons)
+  buttons[1].scripts.OnClick()
+  buttons[2].scripts.OnClick()
+  assert_equal(2, opened)
+end)
+
+test("does not install the profession entry outside alchemy", function()
+  local buttons = {}
+  Addon.install_entry_points({
+    create_frame = function()
+      local button = {}
+      function button:SetSize() end
+      function button:SetPoint() end
+      function button:SetText() end
+      function button:SetScript() end
+      buttons[#buttons + 1] = button
+      return button
+    end,
+    get_auction_house_frame = function() return {} end,
+    get_profession_frame = function() return {} end,
+    is_alchemy_profession_open = function() return false end,
+  }, { toggle_crafting_panel = function() end })
+
+  assert_equal(1, #buttons)
+end)
+
 test("reports the two source statuses separately", function()
   local lines = {}
   local entry = Entry.new({
@@ -101,6 +146,12 @@ test("registers one manual source command", function()
   assert_equal("function", type(slash_handlers.ALCHEMYADVISORPROBE))
   slash_handlers.ALCHEMYADVISORPROBE("sources")
   assert_equal("AlchemyAdvisorProbe Auctionator: ok", lines[1])
+end)
+
+test("returns the entry used by manual commands", function()
+  local entry = Addon.register({ slash_commands = {}, slash_handlers = {}, print = function() end })
+
+  assert_equal("function", type(entry.toggle_crafting_panel))
 end)
 
 test("passes the Auctionator global into the live command environment", function()
@@ -1268,6 +1319,20 @@ test("sends the selected panel recipe gaps to Auctionator", function()
   assert_equal("冬刺草", calls.terms[1].searchString)
 end)
 
+test("routes a panel full scan request and reports its status", function()
+  local shown
+  local entry = Entry.new({
+    panel = { set_status = function(_, status) shown = status end },
+    print = function() end,
+  })
+  entry.adapter.request_auctionator_full_scan = function() return { status = "cooldown" } end
+
+  local result = entry:request_panel_full_scan()
+
+  assert_equal("cooldown", result.status)
+  assert_equal("cooldown", shown)
+end)
+
 test("rebuilds the panel model when craft count changes", function()
   local rendered = {}
   local panel = {
@@ -1401,6 +1466,37 @@ test("reads requested Auctionator item prices", function()
   assert_equal("ok", results[9998].status)
   assert_equal(42, results[9998].unit_price_copper)
   assert_equal(nil, results[3819])
+end)
+
+test("requests an Auctionator full scan only when it is ready", function()
+  local scan_calls = 0
+  local scan_frame = {
+    CanInitiate = function() return true end,
+    InitiateScan = function() scan_calls = scan_calls + 1 end,
+  }
+  local ready = Adapter.new({
+    is_auction_house_open = function() return true end,
+    get_auctionator_full_scan_frame = function() return scan_frame end,
+  }):request_auctionator_full_scan()
+  local closed = Adapter.new({
+    is_auction_house_open = function() return false end,
+    get_auctionator_full_scan_frame = function() return scan_frame end,
+  }):request_auctionator_full_scan()
+  local cooldown = Adapter.new({
+    is_auction_house_open = function() return true end,
+    get_auctionator_full_scan_frame = function()
+      return { CanInitiate = function() return false end, InitiateScan = function() scan_calls = scan_calls + 1 end }
+    end,
+  }):request_auctionator_full_scan()
+  local unavailable = Adapter.new({
+    is_auction_house_open = function() return true end,
+  }):request_auctionator_full_scan()
+
+  assert_equal("ok", ready.status)
+  assert_equal("auction_house_closed", closed.status)
+  assert_equal("cooldown", cooldown.status)
+  assert_equal("unavailable", unavailable.status)
+  assert_equal(1, scan_calls)
 end)
 
 test("reads item icons through the modern API with a legacy fallback", function()

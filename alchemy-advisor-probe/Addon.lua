@@ -12,6 +12,34 @@ function Addon.build_backpack_container_ids(wow)
   return ids
 end
 
+local function create_entry_button(environment, parent, key, text, point, entry)
+  if not parent or parent[key] then return parent and parent[key] or nil end
+  if type(environment.create_frame) ~= "function" then return nil end
+  local button = environment.create_frame("Button", nil, parent, "UIPanelButtonTemplate")
+  if not button then return nil end
+  if type(button.SetSize) == "function" then button:SetSize(100, 22) end
+  if type(button.SetPoint) == "function" then button:SetPoint(point[1], point[2], point[3], point[4], point[5]) end
+  if type(button.SetText) == "function" then button:SetText(text) end
+  if type(button.SetScript) == "function" then
+    button:SetScript("OnClick", function() entry:toggle_crafting_panel() end)
+  end
+  parent[key] = button
+  return button
+end
+
+function Addon.install_entry_points(environment, entry)
+  local auction_frame = type(environment.get_auction_house_frame) == "function"
+    and environment.get_auction_house_frame() or nil
+  create_entry_button(environment, auction_frame, "AlchemyAdvisorProbeAuctionEntry", "炼金助手", { "TOPRIGHT", auction_frame, "TOPRIGHT", -62, -28 }, entry)
+
+  local profession_frame = type(environment.get_profession_frame) == "function"
+    and environment.get_profession_frame() or nil
+  if type(environment.is_alchemy_profession_open) == "function"
+    and environment.is_alchemy_profession_open() == true then
+    create_entry_button(environment, profession_frame, "AlchemyAdvisorProbeProfessionEntry", "经营决策", { "TOPRIGHT", profession_frame, "TOPRIGHT", -62, -28 }, entry)
+  end
+end
+
 function Addon.register(environment)
   local entry = Entry.new(environment)
   environment.slash_commands.SLASH_ALCHEMYADVISORPROBE1 = "/alchemyadvisorprobe"
@@ -52,6 +80,7 @@ function Addon.register(environment)
       environment.print("AlchemyAdvisorProbe: 使用 panel、sources、prices、recipes、recipeowners、inventory、inventoryowners、syndicatorinventory、inventorylink、inventorypreview、materialgap、bankstatus、bankdiag、bankslots、bankinventory 或 identity")
     end
   end
+  return entry
 end
 
 function Addon.register_wow_environment(wow)
@@ -73,7 +102,7 @@ function Addon.register_wow_environment(wow)
       end
     end
   end
-  Addon.register({
+  local environment = {
     db = get_db(),
     auctionator = wow.Auctionator,
     panel = Panel.new({ create_frame = wow.CreateFrame, parent = wow.UIParent }),
@@ -93,6 +122,29 @@ function Addon.register_wow_environment(wow)
     is_auction_house_open = function()
       return (wow.AuctionHouseFrame and wow.AuctionHouseFrame:IsShown())
         or (wow.AuctionFrame and wow.AuctionFrame:IsShown())
+    end,
+    get_auctionator_full_scan_frame = function()
+      local auctionator = wow.Auctionator
+      return auctionator and auctionator.State and auctionator.State.FullScanFrameRef
+    end,
+    get_auction_house_frame = function() return wow.AuctionHouseFrame or wow.AuctionFrame end,
+    get_profession_frame = function() return wow.ProfessionsFrame or wow.TradeSkillFrame end,
+    is_alchemy_profession_open = function()
+      local api = wow.C_TradeSkillUI
+      if type(api) ~= "table" or type(api.GetAllRecipeIDs) ~= "function"
+        or type(api.GetTradeSkillLineForRecipe) ~= "function"
+        or type(api.GetProfessionInfoBySkillLineID) ~= "function" then
+        return false
+      end
+      local recipe_ids = api.GetAllRecipeIDs()
+      if type(recipe_ids) ~= "table" then return false end
+      for _, recipe_id in ipairs(recipe_ids) do
+        local skill_line_id = api.GetTradeSkillLineForRecipe(recipe_id)
+        local info = skill_line_id and api.GetProfessionInfoBySkillLineID(skill_line_id)
+        local name = info and info.professionName
+        if name == "炼金术" or name == "Alchemy" then return true end
+      end
+      return false
     end,
     get_player_identity = function()
       local unit_name = type(wow.UnitName) == "function" and wow.UnitName("player") or nil
@@ -124,7 +176,16 @@ function Addon.register_wow_environment(wow)
     slash_commands = wow.globals or wow,
     slash_handlers = wow.SlashCmdList,
     trade_skill_ui = wow.C_TradeSkillUI,
-  })
+    create_frame = wow.CreateFrame,
+  }
+  local entry = Addon.register(environment)
+  Addon.install_entry_points(environment, entry)
+  if type(wow.CreateFrame) == "function" then
+    local events = wow.CreateFrame("Frame")
+    events:RegisterEvent("AUCTION_HOUSE_SHOW")
+    events:RegisterEvent("TRADE_SKILL_SHOW")
+    events:SetScript("OnEvent", function() Addon.install_entry_points(environment, entry) end)
+  end
 end
 
 if type(_G.SlashCmdList) == "table" then

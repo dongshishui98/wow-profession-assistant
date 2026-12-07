@@ -198,6 +198,13 @@ function Panel:ensure_frame()
     if self.on_search and recipe then self.on_search(recipe) end
   end)
   frame.search = search
+  local full_scan = create("Button", nil, right, "UIPanelButtonTemplate")
+  full_scan:SetSize(166, 26); full_scan:SetPoint("RIGHT", search, "LEFT", -8, 0)
+  full_scan:SetText("刷新完整价格")
+  full_scan:SetScript("OnClick", function()
+    if self.on_full_scan_requested then self.on_full_scan_requested() end
+  end)
+  frame.full_scan = full_scan
   frame:Hide()
   self.frame = frame
   return frame
@@ -322,6 +329,8 @@ function Panel:set_status(status)
   if not frame then return end
   local labels = {
     ok = "已在 Auctionator 购物页生成临时清单",
+    full_scan_requested = "已请求 Auctionator 完整扫描",
+    cooldown = "等待 Auctionator 扫描冷却",
     auction_house_closed = "请先打开拍卖行",
     unavailable = "Auctionator 购物接口不可用",
     nothing_to_buy = "当前没有需要采购的材料",

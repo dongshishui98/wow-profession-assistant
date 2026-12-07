@@ -17,6 +17,7 @@ function Entry.new(environment)
   }, Entry)
   if entry.panel then
     entry.panel.on_search = function(recipe) entry:search_panel_recipe(recipe) end
+    entry.panel.on_full_scan_requested = function() entry:request_panel_full_scan() end
     entry.panel.on_craft_count_changed = function(count) entry:set_panel_craft_count(count) end
     entry.panel.on_filter_changed = function(filter) entry:set_panel_filter(filter) end
     entry.panel.on_sort_mode_changed = function(mode) entry:set_panel_sort_mode(mode) end
@@ -127,6 +128,14 @@ function Entry:search_panel_recipe(recipe)
   local result = self.adapter:open_temporary_shopping_list(recipe and recipe.material_list)
   if self.panel and type(self.panel.set_status) == "function" then
     self.panel:set_status(result.status)
+  end
+  return result
+end
+
+function Entry:request_panel_full_scan()
+  local result = self.adapter:request_auctionator_full_scan()
+  if self.panel and type(self.panel.set_status) == "function" then
+    self.panel:set_status(result.status == "ok" and "full_scan_requested" or result.status)
   end
   return result
 end
