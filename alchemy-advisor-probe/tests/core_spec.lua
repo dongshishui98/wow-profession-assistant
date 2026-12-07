@@ -1239,4 +1239,18 @@ test("does not search Auctionator for an unlearned panel recipe", function()
   assert_equal(0, calls)
 end)
 
+test("reads requested Auctionator item prices", function()
+  local results = Adapter.new({
+    auctionator = { API = { v1 = {
+      GetAuctionPriceByItemID = function(_, item_id) return item_id == 9998 and 42 end,
+      GetAuctionAgeByItemID = function() return 0 end,
+      IsAuctionDataExactByItemID = function() return true end,
+    } } },
+  }):read_auctionator_prices({ 9998 })
+
+  assert_equal("ok", results[9998].status)
+  assert_equal(42, results[9998].unit_price_copper)
+  assert_equal(nil, results[3819])
+end)
+
 finish()

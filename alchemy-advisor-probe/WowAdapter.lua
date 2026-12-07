@@ -124,7 +124,7 @@ function Adapter:read_alatradeskill_recipes()
   return { status = "ok", recipes = recipes }
 end
 
-function Adapter:read_auctionator_prices()
+function Adapter:read_auctionator_prices(item_ids)
   local auctionator = self.environment.auctionator
   local api = auctionator and auctionator.API and auctionator.API.v1
   local required = api
@@ -133,14 +133,26 @@ function Adapter:read_auctionator_prices()
     and type(api.IsAuctionDataExactByItemID) == "function"
   local results = {}
 
-  for _, target in ipairs(Core.TARGETS) do
-    local result = { item_id = target.id, name = target.name }
+  local requested = item_ids
+  if requested == nil then
+    requested = {}
+    for _, target in ipairs(Core.TARGETS) do requested[#requested + 1] = target.id end
+  end
+  local seen = {}
+  for _, item_id in ipairs(requested) do
+    if type(item_id) == "number" and item_id > 0 and not seen[item_id] then
+      seen[item_id] = true
+      local target_name
+      for _, target in ipairs(Core.TARGETS) do
+        if target.id == item_id then target_name = target.name break end
+      end
+      local result = { item_id = item_id, name = target_name or tostring(item_id) }
     if not required then
       result.status = "unavailable"
     else
-      local price_ok, price = pcall(api.GetAuctionPriceByItemID, "AlchemyAdvisorProbe", target.id)
-      local age_ok, age = pcall(api.GetAuctionAgeByItemID, "AlchemyAdvisorProbe", target.id)
-      local exact_ok, exact = pcall(api.IsAuctionDataExactByItemID, "AlchemyAdvisorProbe", target.id)
+      local price_ok, price = pcall(api.GetAuctionPriceByItemID, "AlchemyAdvisorProbe", item_id)
+      local age_ok, age = pcall(api.GetAuctionAgeByItemID, "AlchemyAdvisorProbe", item_id)
+      local exact_ok, exact = pcall(api.IsAuctionDataExactByItemID, "AlchemyAdvisorProbe", item_id)
       if not price_ok or not age_ok or not exact_ok then
         result.status = "incompatible"
       elseif type(price) ~= "number" or price <= 0 then
@@ -152,7 +164,8 @@ function Adapter:read_auctionator_prices()
         result.exact = exact == true
       end
     end
-    results[target.id] = result
+      results[item_id] = result
+    end
   end
 
   return results
