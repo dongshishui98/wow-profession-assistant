@@ -908,6 +908,14 @@ test("formats missing allocation sources as dashes", function()
   assert_equal("0", lines.rows[1].mail)
 end)
 
+test("formats investment row values", function()
+  local values = Panel.format_recipe_row({
+    investment = { craft_count = 14, net_profit = 85000 }, market = { profit = 1000 },
+  }, "investment_profit")
+  assert_equal("14", values.first)
+  assert_equal("8g 50s 0c", values.third)
+end)
+
 test("reserves vertical space for the recipe summary above material tables", function()
   assert_equal(-150, Panel.MATERIAL_SCROLL_TOP)
 end)
@@ -1089,6 +1097,16 @@ test("builds a repair potion crafting panel model with market data", function()
   assert_equal(true, model.recipes[1].market.complete)
 end)
 
+test("calculates purchasable crafts using linked inventory before budget", function()
+  local plan = Core.build_investment_plan({ output_count = 1, materials = { { item_id = 3819, quantity = 2 } } },
+    { [3819] = { quantity = 3 } }, { [3819] = { status = "ok", unit_price_copper = 10000 } },
+    { status = "ok", unit_price_copper = 30000 }, 20000)
+
+  assert_equal(2, plan.craft_count)
+  assert_equal(10000, plan.purchase_cost)
+  assert_equal(47000, plan.net_profit)
+end)
+
 test("marks the crafting panel recipe market incomplete without all prices", function()
   local model = Core.build_crafting_panel_model({
     prices = { [250946] = { status = "ok", unit_price_copper = 10000 } },
@@ -1224,6 +1242,15 @@ test("rebuilds the panel model when craft count changes", function()
   assert_equal(2, rendered[1].recipes[1].craft_count)
   assert_equal(4, rendered[1].recipes[1].materials[3819].required)
   assert_equal("function", type(panel.on_craft_count_changed))
+end)
+
+test("stores panel investment budget and sort mode", function()
+  local entry = Entry.new({ panel = { render = function() end }, print = function() end })
+  entry:set_panel_investment(20)
+  entry:set_panel_sort_mode("investment_profit")
+
+  assert_equal(200000, entry.panel_investment_copper)
+  assert_equal("investment_profit", entry.panel_sort_mode)
 end)
 
 test("reads an AlaTradeSkill alchemy recipe catalog", function()

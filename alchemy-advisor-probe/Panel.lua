@@ -12,6 +12,13 @@ local function money(value)
   return sign .. string.format("%d%s %d%s %d%s", math.floor(value / 10000), gold, math.floor(value / 100) % 100, silver, value % 100, copper)
 end
 
+local function plain_money(value)
+  value = value or 0
+  local sign = value < 0 and "-" or ""
+  value = math.abs(value)
+  return sign .. string.format("%dg %ds %dc", math.floor(value / 10000), math.floor(value / 100) % 100, value % 100)
+end
+
 local function market_value(recipe, key)
   if not recipe.market or not recipe.market.complete or recipe.market[key] == nil then return "--" end
   return money(recipe.market[key])
@@ -31,6 +38,14 @@ function Panel.format_material_allocation(allocation)
     }
   end
   return result
+end
+
+function Panel.format_recipe_row(recipe, sort_mode)
+  if sort_mode == "investment_profit" then
+    local investment = recipe.investment or { craft_count = 0, net_profit = 0 }
+    return { first = tostring(investment.craft_count or 0), second = plain_money(recipe.market and recipe.market.profit or 0), third = plain_money(investment.net_profit or 0) }
+  end
+  return { first = market_value(recipe, "after_tax"), second = market_value(recipe, "profit"), third = recipe.market and recipe.market.profit_rate and string.format("%.2f%%", recipe.market.profit_rate) or "--" }
 end
 
 function Panel:ensure_frame()
@@ -68,9 +83,10 @@ function Panel:ensure_frame()
   local listTitle = left:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   listTitle:SetPoint("TOPLEFT", 12, -12); listTitle:SetText("配方")
   local columns = left:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  columns:SetPoint("TOPRIGHT", -12, -14); columns:SetText("税后售价    税后利润    利润率")
+  columns:SetPoint("TOPRIGHT", -12, -14)
+  frame.columns = columns
   local filter = create("Button", nil, left, "UIPanelButtonTemplate")
-  filter:SetSize(92, 22); filter:SetPoint("TOPRIGHT", -12, -7)
+  filter:SetSize(92, 22); filter:SetPoint("TOPLEFT", 12, -7)
   filter:SetScript("OnClick", function()
     if not self.model then return end
     if self.on_filter_changed then
@@ -78,10 +94,31 @@ function Panel:ensure_frame()
     end
   end)
   frame.filter = filter
+  local sort = create("Button", nil, left, "UIPanelButtonTemplate")
+  sort:SetSize(116, 22); sort:SetPoint("LEFT", filter, "RIGHT", 6, 0)
+  sort:SetScript("OnClick", function()
+    local modes = { "profit_rate", "after_tax_profit", "investment_profit" }
+    local current = self.model and self.model.sort_mode or modes[1]
+    for index, mode in ipairs(modes) do
+      if mode == current and self.on_sort_mode_changed then self.on_sort_mode_changed(modes[index % #modes + 1]); return end
+    end
+  end)
+  frame.sort = sort
+  local investment_label = left:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  investment_label:SetPoint("TOPLEFT", 12, -34); investment_label:SetText("投入金额")
+  local investment = create("EditBox", nil, left, "InputBoxTemplate")
+  investment:SetSize(60, 20); investment:SetPoint("LEFT", investment_label, "RIGHT", 8, 0); investment:SetAutoFocus(false); investment:SetNumeric(true)
+  investment:SetScript("OnEnterPressed", function(box)
+    if self.on_investment_changed then self.on_investment_changed(tonumber(box:GetText()) or 0) end
+    box:ClearFocus()
+  end)
+  local investment_unit = left:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  investment_unit:SetPoint("LEFT", investment, "RIGHT", 5, 0); investment_unit:SetText("金")
+  frame.investment = investment
   frame.recipe_rows = {}
-  for index = 1, 11 do
+  for index = 1, 10 do
     local row = create("Button", nil, left, "BackdropTemplate")
-    row:SetSize(460, 34); row:SetPoint("TOPLEFT", 12, -42 - (index - 1) * 37)
+    row:SetSize(460, 34); row:SetPoint("TOPLEFT", 12, -68 - (index - 1) * 37)
     row:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
     row:SetBackdropColor(0, 0, 0, 0)
     row.icon = row:CreateTexture(nil, "ARTWORK")
@@ -209,6 +246,14 @@ function Panel:render(model)
   local frame = self:ensure_frame()
   if not frame or not model then return end
   frame.filter:SetText(model.filter == "all" and "全部配方 ▼" or "仅已学 ▼")
+  local sort_labels = { profit_rate = "按利润率 ▼", after_tax_profit = "按税后利润 ▼", investment_profit = "按投入净利 ▼" }
+  frame.sort:SetText(sort_labels[model.sort_mode] or sort_labels.profit_rate)
+  frame.investment:SetText(string.format("%.2f", (model.investment_copper or 0) / 10000):gsub("%.00$", ""))
+  if model.sort_mode == "investment_profit" then
+    frame.columns:SetText("预算可制    税后利润    投入净利")
+  else
+    frame.columns:SetText("税后售价    税后利润    利润率")
+  end
   for index, row in ipairs(frame.recipe_rows) do
     local listed = model.recipes[index]
     if listed then
@@ -216,9 +261,10 @@ function Panel:render(model)
       row.selected = listed.recipe_id == model.selected_recipe_id
       row.icon:SetTexture(listed.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
       row.name_text:SetText(listed.name)
-      row.sale_text:SetText(market_value(listed, "after_tax"))
-      row.profit_text:SetText(market_value(listed, "profit"))
-      row.rate_text:SetText(listed.market and listed.market.complete and listed.market.profit_rate and string.format("%.2f%%", listed.market.profit_rate) or "--")
+      local values = Panel.format_recipe_row(listed, model.sort_mode)
+      row.sale_text:SetText(values.first)
+      row.profit_text:SetText(values.second)
+      row.rate_text:SetText(values.third)
       row:SetAlpha(listed.learned and 1 or .5)
       row:SetBackdropColor(row.selected and 1 or 0, row.selected and .82 or 0, row.selected and .1 or 0, row.selected and .18 or 0)
       row:Show()

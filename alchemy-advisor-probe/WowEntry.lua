@@ -11,12 +11,16 @@ function Entry.new(environment)
     print = environment.print,
     panel_craft_count = 1,
     panel_filter = "learned",
+    panel_sort_mode = "profit_rate",
+    panel_investment_copper = 200000,
     panel_selected_recipe_id = nil,
   }, Entry)
   if entry.panel then
     entry.panel.on_search = function(recipe) entry:search_panel_recipe(recipe) end
     entry.panel.on_craft_count_changed = function(count) entry:set_panel_craft_count(count) end
     entry.panel.on_filter_changed = function(filter) entry:set_panel_filter(filter) end
+    entry.panel.on_sort_mode_changed = function(mode) entry:set_panel_sort_mode(mode) end
+    entry.panel.on_investment_changed = function(gold) entry:set_panel_investment(gold) end
     entry.panel.on_recipe_selected = function(recipe_id) entry:select_panel_recipe(recipe_id) end
   end
   return entry
@@ -49,6 +53,8 @@ function Entry:build_crafting_panel_model()
     prices = self.adapter:read_auctionator_prices(item_ids),
     pool = pool,
     craft_count = self.panel_craft_count,
+    sort_mode = self.panel_sort_mode,
+    investment_copper = self.panel_investment_copper,
   }
   if catalog.status == "ok" then model_input.catalog = catalog end
   local model = core.build_crafting_panel_model(model_input)
@@ -70,6 +76,18 @@ end
 function Entry:set_panel_filter(filter)
   if filter ~= "learned" and filter ~= "all" then return { status = "invalid_filter" } end
   self.panel_filter = filter
+  return self:render_crafting_panel()
+end
+
+function Entry:set_panel_sort_mode(mode)
+  if mode ~= "profit_rate" and mode ~= "after_tax_profit" and mode ~= "investment_profit" then return { status = "invalid_sort_mode" } end
+  self.panel_sort_mode = mode
+  return self:render_crafting_panel()
+end
+
+function Entry:set_panel_investment(gold)
+  if type(gold) ~= "number" or gold < 0 then return { status = "invalid_investment" } end
+  self.panel_investment_copper = math.floor(gold * 10000 + .5)
   return self:render_crafting_panel()
 end
 

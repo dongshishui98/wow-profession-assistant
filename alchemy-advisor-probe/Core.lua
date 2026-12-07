@@ -422,6 +422,31 @@ function Core.build_material_allocation(pool, material)
   return result
 end
 
+function Core.build_investment_plan(recipe, pool_items, prices, product_price, budget_copper)
+  if type(recipe) ~= "table" or type(pool_items) ~= "table" or type(prices) ~= "table"
+    or type(product_price) ~= "table" or product_price.status ~= "ok"
+    or type(budget_copper) ~= "number" or budget_copper < 0 then return { status = "invalid" } end
+  local function purchase_cost(crafts)
+    local total = 0
+    for _, material in ipairs(recipe.materials or {}) do
+      local price = prices[material.item_id]
+      if not price or price.status ~= "ok" then return nil end
+      local available = ((pool_items[material.item_id] or {}).quantity or 0)
+      total = total + math.max(material.quantity * crafts - available, 0) * price.unit_price_copper
+    end
+    return total
+  end
+  local crafts, cost = 0, 0
+  while crafts < 10000 do
+    local next_cost = purchase_cost(crafts + 1)
+    if not next_cost or next_cost > budget_copper then break end
+    crafts, cost = crafts + 1, next_cost
+  end
+  local after_tax_sales = math.floor(product_price.unit_price_copper * (recipe.output_count or 1) * crafts * .95)
+  return { status = "ok", craft_count = crafts, purchase_cost = cost,
+    after_tax_sales = after_tax_sales, net_profit = after_tax_sales - cost }
+end
+
 function Core.build_crafting_panel_model(input)
   if type(input) ~= "table" or type(input.pool) ~= "table" then
     return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} }
@@ -434,6 +459,11 @@ function Core.build_crafting_panel_model(input)
   local filter = input.filter or (input.catalog and "learned" or "all")
   if filter ~= "all" and filter ~= "learned" then return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} } end
   local prices = input.prices or {}
+  local sort_mode = input.sort_mode or "profit_rate"
+  local investment_copper = input.investment_copper or 200000
+  if sort_mode ~= "profit_rate" and sort_mode ~= "after_tax_profit" and sort_mode ~= "investment_profit" then
+    return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} }
+  end
   local learned_recipe_ids = input.learned_recipe_ids or {}
   local recipes = {}
   for _, source in ipairs(catalog.recipes or {}) do
@@ -460,20 +490,26 @@ function Core.build_crafting_panel_model(input)
         market.cost, market.profit = cost, market.after_tax - cost
         if cost > 0 then market.profit_rate = market.profit / cost * 100 end
       end
+      local investment = complete and Core.build_investment_plan(source, input.pool.items or {}, prices, product_price, investment_copper) or nil
       recipes[#recipes + 1] = {
         recipe_id = source.recipe_id, name = source.name, product_item_id = source.product_item_id,
         product_name = source.product_name, craft_count = craft_count, learned = learned,
         can_search_auction_house = learned or input.catalog == nil,
-        materials = gap.materials, material_list = material_list, market = market,
+        materials = gap.materials, material_list = material_list, market = market, investment = investment,
       }
     end
   end
   table.sort(recipes, function(left, right)
     if left.market.complete ~= right.market.complete then return left.market.complete end
-    local left_rate, right_rate = left.market.profit_rate or -math.huge, right.market.profit_rate or -math.huge
-    if left_rate ~= right_rate then return left_rate > right_rate end
     local left_profit, right_profit = left.market.profit or -math.huge, right.market.profit or -math.huge
-    if left_profit ~= right_profit then return left_profit > right_profit end
+    local left_rate, right_rate = left.market.profit_rate or -math.huge, right.market.profit_rate or -math.huge
+    if sort_mode == "investment_profit" then
+      local left_value = left.investment and left.investment.net_profit or -math.huge
+      local right_value = right.investment and right.investment.net_profit or -math.huge
+      if left_value ~= right_value then return left_value > right_value end
+    elseif sort_mode == "after_tax_profit" then
+      if left_profit ~= right_profit then return left_profit > right_profit end
+    elseif left_rate ~= right_rate then return left_rate > right_rate end
     if left.name ~= right.name then return left.name < right.name end
     return left.recipe_id < right.recipe_id
   end)
@@ -485,7 +521,7 @@ function Core.build_crafting_panel_model(input)
   if not selected_found then selected_recipe_id = recipes[1] and recipes[1].recipe_id or nil end
   return {
     status = "ok", professions = Core.PANEL_PROFESSIONS, recipes = recipes,
-    filter = filter, selected_recipe_id = selected_recipe_id,
+    filter = filter, selected_recipe_id = selected_recipe_id, sort_mode = sort_mode, investment_copper = investment_copper,
   }
 end
 
