@@ -5,7 +5,10 @@ local function money(value)
   value = value or 0
   local sign = value < 0 and "-" or ""
   value = math.abs(value)
-  return sign .. string.format("%dg %ds %dc", math.floor(value / 10000), math.floor(value / 100) % 100, value % 100)
+  local gold = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:0:0|t"
+  local silver = "|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:0:0|t"
+  local copper = "|TInterface\\MoneyFrame\\UI-CopperIcon:12:12:0:0|t"
+  return sign .. string.format("%d%s %d%s %d%s", math.floor(value / 10000), gold, math.floor(value / 100) % 100, silver, value % 100, copper)
 end
 
 local function market_value(recipe, key)
@@ -17,12 +20,24 @@ function Panel.new(environment)
   return setmetatable({ environment = environment, craft_count = 1 }, Panel)
 end
 
+function Panel.format_material_allocation(allocation)
+  local result = { title = string.format("%s（需求 %s / 可调度 %s / 缺口 %s）", allocation.name, allocation.required, allocation.available, allocation.missing), rows = {} }
+  for _, row in ipairs(allocation.rows or {}) do
+    result.rows[#result.rows + 1] = {
+      owner_label = row.owner_label, bags = row.bags == nil and "--" or tostring(row.bags),
+      bank = row.bank == nil and "--" or tostring(row.bank), mail = row.mail == nil and "--" or tostring(row.mail),
+      subtotal = tostring(row.subtotal or 0),
+    }
+  end
+  return result
+end
+
 function Panel:ensure_frame()
   if self.frame then return self.frame end
   local create = self.environment.create_frame
   if type(create) ~= "function" then return nil end
   local frame = create("Frame", "AlchemyAdvisorProbePanel", self.environment.parent, "BackdropTemplate")
-  frame:SetSize(900, 560)
+  frame:SetSize(1120, 560)
   frame:SetPoint("CENTER")
   frame:SetMovable(true)
   frame:EnableMouse(true)
@@ -47,7 +62,7 @@ function Panel:ensure_frame()
     frame.tabs[index] = tab
   end
   local left = create("Frame", nil, frame, "BackdropTemplate")
-  left:SetPoint("TOPLEFT", 14, -82); left:SetSize(360, 460)
+  left:SetPoint("TOPLEFT", 14, -82); left:SetSize(490, 460)
   left:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
   local listTitle = left:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   listTitle:SetPoint("TOPLEFT", 12, -12); listTitle:SetText("配方")
@@ -65,19 +80,19 @@ function Panel:ensure_frame()
   frame.recipe_rows = {}
   for index = 1, 11 do
     local row = create("Button", nil, left, "BackdropTemplate")
-    row:SetSize(330, 34); row:SetPoint("TOPLEFT", 12, -42 - (index - 1) * 37)
+    row:SetSize(460, 34); row:SetPoint("TOPLEFT", 12, -42 - (index - 1) * 37)
     row:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
     row:SetBackdropColor(0, 0, 0, 0)
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(30, 30); row.icon:SetPoint("LEFT", 2, 0)
     row.name_text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.name_text:SetPoint("LEFT", row.icon, "RIGHT", 6, 0); row.name_text:SetWidth(100); row.name_text:SetJustifyH("LEFT")
+    row.name_text:SetPoint("LEFT", row.icon, "RIGHT", 6, 0); row.name_text:SetWidth(160); row.name_text:SetJustifyH("LEFT")
     row.sale_text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.sale_text:SetPoint("LEFT", row, "LEFT", 142, 0); row.sale_text:SetWidth(58); row.sale_text:SetJustifyH("RIGHT")
+    row.sale_text:SetPoint("LEFT", row, "LEFT", 202, 0); row.sale_text:SetWidth(82); row.sale_text:SetJustifyH("RIGHT")
     row.profit_text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.profit_text:SetPoint("LEFT", row, "LEFT", 204, 0); row.profit_text:SetWidth(58); row.profit_text:SetJustifyH("RIGHT")
+    row.profit_text:SetPoint("LEFT", row, "LEFT", 292, 0); row.profit_text:SetWidth(82); row.profit_text:SetJustifyH("RIGHT")
     row.rate_text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.rate_text:SetPoint("LEFT", row, "LEFT", 266, 0); row.rate_text:SetWidth(60); row.rate_text:SetJustifyH("RIGHT")
+    row.rate_text:SetPoint("LEFT", row, "LEFT", 382, 0); row.rate_text:SetWidth(70); row.rate_text:SetJustifyH("RIGHT")
     row:SetScript("OnEnter", function(button)
       if not button.selected then button:SetBackdropColor(1, .82, .1, .10) end
     end)
@@ -92,7 +107,7 @@ function Panel:ensure_frame()
   end
 
   local right = create("Frame", nil, frame, "BackdropTemplate")
-  right:SetPoint("TOPLEFT", 388, -82); right:SetSize(498, 460)
+  right:SetPoint("TOPLEFT", 518, -82); right:SetSize(588, 460)
   right:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
   local decrease = create("Button", nil, right, "UIPanelButtonTemplate")
   decrease:SetSize(24, 22); decrease:SetPoint("TOPRIGHT", -86, -12); decrease:SetText("-")
@@ -110,7 +125,12 @@ function Panel:ensure_frame()
   end)
   frame.craft_count = craftCount
   frame.detail = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  frame.detail:SetPoint("TOPLEFT", 16, -14); frame.detail:SetJustifyH("LEFT"); frame.detail:SetWidth(462)
+  frame.detail:SetPoint("TOPLEFT", 16, -14); frame.detail:SetJustifyH("LEFT"); frame.detail:SetWidth(550)
+  local scroll = create("ScrollFrame", nil, right, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 12, -62); scroll:SetPoint("BOTTOMRIGHT", -28, 44)
+  local content = create("Frame", nil, scroll)
+  content:SetSize(530, 1); scroll:SetScrollChild(content)
+  frame.material_scroll, frame.material_content, frame.material_lines = scroll, content, {}
   frame.status = right:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   frame.status:SetPoint("BOTTOMLEFT", 16, 14); frame.status:SetTextColor(1, .82, .1)
   local search = create("Button", nil, right, "UIPanelButtonTemplate")
@@ -132,6 +152,49 @@ function Panel:selected_recipe()
     if recipe.recipe_id == self.model.selected_recipe_id then return recipe end
   end
   return self.model.recipes and self.model.recipes[1] or nil
+end
+
+function Panel:render_material_allocations(frame, materials)
+  local content = frame.material_content
+  if not content then return end
+  local line_index, y = 0, -4
+  local function line()
+    line_index = line_index + 1
+    local row = frame.material_lines[line_index]
+    if not row then
+      row = {}
+      for column = 1, 5 do
+        row[column] = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row[column]:SetJustifyH(column == 1 and "LEFT" or "RIGHT")
+      end
+      frame.material_lines[line_index] = row
+    end
+    for _, text in ipairs(row) do text:Show() end
+    return row
+  end
+  local function place(row, values, color)
+    local offsets, widths = { 0, 242, 308, 374, 440 }, { 232, 58, 58, 58, 72 }
+    for column = 1, 5 do
+      local text = row[column]
+      text:ClearAllPoints(); text:SetPoint("TOPLEFT", content, "TOPLEFT", offsets[column], y)
+      text:SetWidth(widths[column]); text:SetText(values[column] or "")
+      if color then text:SetTextColor(color[1], color[2], color[3]) else text:SetTextColor(1, 1, 1) end
+    end
+    y = y - 18
+  end
+  for _, material in ipairs(materials or {}) do
+    local allocation = Panel.format_material_allocation(material.allocation or material)
+    place(line(), { allocation.title, "", "", "", "" }, { 1, .82, .1 })
+    place(line(), { "角色", "背包", "银行", "邮件", "小计" }, { .65, .65, .65 })
+    for _, row in ipairs(allocation.rows) do
+      place(line(), { row.owner_label, row.bags, row.bank, row.mail, row.subtotal })
+    end
+    y = y - 6
+  end
+  for index = line_index + 1, #frame.material_lines do
+    for _, text in ipairs(frame.material_lines[index]) do text:Hide() end
+  end
+  content:SetHeight(math.max(1, -y + 8))
 end
 
 function Panel:toggle(model)
@@ -171,14 +234,13 @@ function Panel:render(model)
     return
   end
   frame.craft_count:SetText(tostring(recipe.craft_count))
-  local text = recipe.name .. (recipe.learned and "（已学）" or "（未学）") .. "\n计划制作：" .. recipe.craft_count .. "\n\n"
+  local text = recipe.name .. "\n计划制作：" .. recipe.craft_count .. "\n"
   if recipe.market.complete then
     text = text .. "税后售价：" .. money(recipe.market.after_tax) .. "\n材料成本：" .. money(recipe.market.cost) .. "\n税后利润：" .. money(recipe.market.profit) .. "\n利润率：" .. string.format("%.2f%%", recipe.market.profit_rate or 0) .. "\n\n"
   else text = text .. "价格数据不完整\n\n" end
-  text = text .. "材料（需求 / 库存 / 缺口）\n"
-  for _, material in ipairs(recipe.material_list) do text = text .. material.name .. "  " .. material.required .. " / " .. material.available .. " / " .. material.missing .. "\n" end
   if not recipe.learned then text = text .. "\n配方获取：该版本暂无来源数据\n该配方尚未由账号角色学会" end
   frame.detail:SetText(text)
+  self:render_material_allocations(frame, recipe.material_list)
   frame.search:SetEnabled(recipe.can_search_auction_house == true)
   frame.search:SetText(recipe.can_search_auction_house == true and "搜索拍卖行" or "尚未学会")
 end

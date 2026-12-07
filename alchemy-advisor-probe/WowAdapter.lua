@@ -233,7 +233,7 @@ function Adapter:read_syndicator_inventory()
       return true
     end
     for _, container in ipairs(containers) do
-      local slots = type(container) == "table" and (container.slots or container)
+      local slots = type(container) == "table" and (container.itemID ~= nil and { container } or container.slots or container)
       if type(slots) == "table" then
         for _, item in ipairs(slots) do
           if type(item) == "table" and item.itemID ~= nil then
@@ -258,10 +258,11 @@ function Adapter:read_syndicator_inventory()
     if not character_ok or type(character) ~= "table" then
       return { status = "incompatible" }
     end
-    local entry = { bags = {}, character_bank = {} }
+    local entry = { bags = {}, character_bank = {}, mail = {} }
     if not add_container_items(entry.bags, character.bags)
       or not add_container_items(entry.character_bank, character.bank)
-      or not add_container_items(entry.character_bank, character.bankTabs) then
+      or not add_container_items(entry.character_bank, character.bankTabs)
+      or not add_container_items(entry.mail, character.mail) then
       return { status = "incompatible" }
     end
     result.characters[character_name] = entry

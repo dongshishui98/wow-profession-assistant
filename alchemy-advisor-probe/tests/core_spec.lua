@@ -5,6 +5,7 @@ local Core = require("Core")
 local Adapter = require("WowAdapter")
 local Entry = require("WowEntry")
 local Addon = require("Addon")
+local Panel = require("Panel")
 
 test("reports each candidate source independently", function()
   local result = Core.check_sources({ Auctionator = true, alaTradeSkill = false })
@@ -717,6 +718,25 @@ test("normalizes Syndicator cached bags and character bank items per character",
   assert_equal(3, result.characters["呼哧嘿-哈哈"].character_bank[3372])
 end)
 
+test("normalizes Syndicator mail attachments per character", function()
+  local result = Adapter.new({
+    syndicator = {
+      API = {
+        GetAllCharacters = function() return { "呼哧嘿 哈哈-PvP" } end,
+        GetByCharacterFullName = function()
+          return {
+            bags = {}, bank = {}, bankTabs = {},
+            mail = { { itemID = 3819, itemCount = 2 }, { itemID = 3819, itemCount = 1 } },
+          }
+        end,
+      },
+    },
+  }):read_syndicator_inventory()
+
+  assert_equal("ok", result.status)
+  assert_equal(3, result.characters["呼哧嘿 哈哈-PvP"].mail[3819])
+end)
+
 test("resolves Syndicator at command time when it loaded after the probe", function()
   local result = Adapter.new({
     get_syndicator = function()
@@ -846,6 +866,46 @@ test("prefers authoritative snapshots and fills only missing sources from linked
   assert_equal("supplemental_cache", preview.linked[1].sources.character_bank.origin)
   assert_equal(3, preview.linked[1].sources.character_bank.items[3372].quantity)
   assert_equal("呼哧嘿 哼哧嘿-PvP", preview.unlinked_cache[1].owner_label)
+end)
+
+test("pools linked character mail but excludes unlinked cache", function()
+  local preview = Core.build_inventory_reconciliation_preview({
+    syndicator_owner_links = { main = { owner_label = "主号", syndicator_owner = "主号-PvP" } },
+    inventory_snapshots = {},
+  }, { status = "ok", characters = {
+    ["主号-PvP"] = { bags = {}, character_bank = {}, mail = { [3819] = 2 } },
+    ["陌生人-PvP"] = { bags = { [3819] = 99 }, character_bank = {}, mail = {} },
+  } })
+  local pool = Core.build_account_material_pool(preview)
+
+  assert_equal(2, pool.items[3819].quantity)
+  assert_equal("mail", pool.items[3819].contributions[1].source)
+end)
+
+test("builds per-character material allocation", function()
+  local pool = { status = "ok", characters = { { owner_label = "主号", sources = {
+    bags = { origin = "authoritative", items = { [3819] = { quantity = 1 } } },
+    character_bank = { origin = "supplemental_cache", items = { [3819] = { quantity = 2 } } },
+    mail = { origin = "missing", items = {} },
+  } } } }
+  local allocation = Core.build_material_allocation(pool, {
+    item_id = 3819, name = "冬刺草", required = 4, available = 3, missing = 1,
+  })
+
+  assert_equal(1, allocation.rows[1].bags)
+  assert_equal(2, allocation.rows[1].bank)
+  assert_equal(nil, allocation.rows[1].mail)
+  assert_equal(3, allocation.rows[1].subtotal)
+end)
+
+test("formats missing allocation sources as dashes", function()
+  local lines = Panel.format_material_allocation({
+    name = "冬刺草", required = 2, available = 1, missing = 1,
+    rows = { { owner_label = "主号", bags = 1, bank = nil, mail = 0, subtotal = 1 } },
+  })
+
+  assert_equal("--", lines.rows[1].bank)
+  assert_equal("0", lines.rows[1].mail)
 end)
 
 test("reports a linked inventory preview without collecting inventory", function()

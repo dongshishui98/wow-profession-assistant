@@ -278,6 +278,11 @@ function Core.build_inventory_reconciliation_preview(db, syndicator_result)
         character.sources[source] = { origin = "missing", items = {} }
       end
     end
+    if cache_character and cache_character.mail then
+      character.sources.mail = { origin = "supplemental_cache", items = normalize_cache_items(cache_character.mail) }
+    else
+      character.sources.mail = { origin = "missing", items = {} }
+    end
     preview.linked[#preview.linked + 1] = character
   end
 
@@ -301,13 +306,19 @@ function Core.build_account_material_pool(preview)
   local pool = {
     status = preview and preview.status or "invalid",
     items = {},
+    characters = {},
   }
   if pool.status ~= "ok" then
     return pool
   end
 
   for _, character in ipairs(preview.linked or {}) do
-    for _, source in ipairs({ "bags", "character_bank" }) do
+    pool.characters[#pool.characters + 1] = {
+      owner_id = character.owner_id,
+      owner_label = character.owner_label,
+      sources = character.sources,
+    }
+    for _, source in ipairs({ "bags", "character_bank", "mail" }) do
       local resolved = character.sources and character.sources[source]
       if resolved and (resolved.origin == "authoritative" or resolved.origin == "supplemental_cache") then
         for item_id, item in pairs(resolved.items or {}) do
@@ -388,6 +399,29 @@ function Core.build_recipe_material_gap(pool, recipe, craft_count)
   return result
 end
 
+function Core.build_material_allocation(pool, material)
+  local result = {
+    item_id = material.item_id, name = material.name, required = material.required,
+    available = material.available, missing = material.missing, rows = {},
+  }
+  for _, character in ipairs(pool.characters or {}) do
+    local function source_quantity(source)
+      local resolved = character.sources and character.sources[source]
+      if not resolved or resolved.origin == "missing" then return nil end
+      return ((resolved.items or {})[material.item_id] or {}).quantity or 0
+    end
+    local bags = source_quantity("bags")
+    local bank = source_quantity("character_bank")
+    local mail = source_quantity("mail")
+    result.rows[#result.rows + 1] = {
+      owner_id = character.owner_id, owner_label = character.owner_label,
+      bags = bags, bank = bank, mail = mail,
+      subtotal = (bags or 0) + (bank or 0) + (mail or 0),
+    }
+  end
+  return result
+end
+
 function Core.build_crafting_panel_model(input)
   if type(input) ~= "table" or type(input.pool) ~= "table" then
     return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} }
@@ -413,6 +447,7 @@ function Core.build_crafting_panel_model(input)
       local material_list = {}
       for _, material in ipairs(source.materials) do
         local entry = gap.materials[material.item_id]
+        entry.allocation = Core.build_material_allocation(input.pool, entry)
         local price = prices[material.item_id]
         complete = complete and price and price.status == "ok"
         if price and price.status == "ok" then cost = cost + entry.missing * price.unit_price_copper end
