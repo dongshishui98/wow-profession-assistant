@@ -74,6 +74,10 @@ function Addon.register_wow_environment(wow)
     c_addons = wow.C_AddOns,
     container = wow.C_Container,
     get_db = get_db,
+    get_alatradeskill_private = function()
+      local meta = wow.__ala_meta__
+      return meta and meta.prof
+    end,
     get_syndicator = function() return wow.Syndicator end,
     is_auction_house_open = function()
       return (wow.AuctionHouseFrame and wow.AuctionHouseFrame:IsShown())

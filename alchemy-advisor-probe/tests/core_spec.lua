@@ -1161,4 +1161,40 @@ test("rebuilds the panel model when craft count changes", function()
   assert_equal("function", type(panel.on_craft_count_changed))
 end)
 
+test("reads an AlaTradeSkill alchemy recipe catalog", function()
+  local agent = {
+    T_TradeSkill_ID = { [4] = 2259 },
+    T_TradeSkill_RecipeList = { [4] = { 1251743 } },
+    get_info_by_sid = function(recipe_id) return recipe_id == 1251743 and { nil, nil, 4, 1251743, 250946 } end,
+    get_cid_by_sid = function(recipe_id) return recipe_id == 1251743 and 250946 end,
+    get_reagents_by_sid = function(recipe_id)
+      if recipe_id == 1251743 then return { 3819, 4625, 3372 }, { 2, 2, 1 } end
+    end,
+    get_num_made_by_sid = function() return 1 end,
+    spell_name_s = function() return "修补药水" end,
+    item_name_s = function(item_id) return ({ [250946] = "修补药水", [3819] = "冬刺草", [4625] = "火焰花", [3372] = "铅瓶" })[item_id] end,
+  }
+  local result = Adapter.new({
+    get_alatradeskill_private = function() return { DT = { DataAgent = agent } } end,
+  }):read_alatradeskill_recipes()
+  local unavailable = Adapter.new({}):read_alatradeskill_recipes()
+  local incompatible = Adapter.new({
+    get_alatradeskill_private = function()
+      return { DT = { DataAgent = {
+        T_TradeSkill_ID = { [4] = 2259 }, T_TradeSkill_RecipeList = { [4] = { 1251743 } },
+        get_info_by_sid = function() return {} end, get_cid_by_sid = function() return 250946 end,
+        get_reagents_by_sid = function() return { 3819 }, { 2, 1 } end,
+        spell_name_s = function() return "修补药水" end, item_name_s = function() return "冬刺草" end,
+      } } }
+    end,
+  }):read_alatradeskill_recipes()
+
+  assert_equal("ok", result.status)
+  assert_equal(1251743, result.recipes[1].recipe_id)
+  assert_equal(250946, result.recipes[1].product_item_id)
+  assert_equal(2, result.recipes[1].materials[1].quantity)
+  assert_equal("unavailable", unavailable.status)
+  assert_equal("incompatible", incompatible.status)
+end)
+
 finish()

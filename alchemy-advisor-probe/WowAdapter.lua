@@ -51,6 +51,79 @@ function Adapter:check_sources()
   })
 end
 
+function Adapter:read_alatradeskill_recipes()
+  if type(self.environment.get_alatradeskill_private) ~= "function" then
+    return { status = "unavailable" }
+  end
+  local private_ok, private = pcall(self.environment.get_alatradeskill_private)
+  local agent = private and private.DT and private.DT.DataAgent
+  if not private_ok or type(agent) ~= "table" then
+    return { status = "unavailable" }
+  end
+  if type(agent.T_TradeSkill_ID) ~= "table" or type(agent.T_TradeSkill_RecipeList) ~= "table"
+    or type(agent.get_info_by_sid) ~= "function" or type(agent.get_cid_by_sid) ~= "function"
+    or type(agent.get_reagents_by_sid) ~= "function" or type(agent.spell_name_s) ~= "function"
+    or type(agent.item_name_s) ~= "function" then
+    return { status = "incompatible" }
+  end
+
+  local alchemy_pid
+  for pid, spell_id in pairs(agent.T_TradeSkill_ID) do
+    if spell_id == 2259 then alchemy_pid = pid break end
+  end
+  local recipe_ids = alchemy_pid and agent.T_TradeSkill_RecipeList[alchemy_pid]
+  if type(recipe_ids) ~= "table" then
+    return { status = "incompatible" }
+  end
+
+  local recipes = {}
+  for _, recipe_id in ipairs(recipe_ids) do
+    if type(recipe_id) ~= "number" or recipe_id <= 0 then return { status = "incompatible" } end
+    local info_ok, info = pcall(agent.get_info_by_sid, recipe_id)
+    local product_ok, product_item_id = pcall(agent.get_cid_by_sid, recipe_id)
+    local reagents_ok, reagent_ids, reagent_counts = pcall(agent.get_reagents_by_sid, recipe_id)
+    if not info_ok or type(info) ~= "table" or not product_ok or type(product_item_id) ~= "number" or product_item_id <= 0
+      or not reagents_ok or type(reagent_ids) ~= "table" or type(reagent_counts) ~= "table"
+      or #reagent_ids == 0 or #reagent_ids ~= #reagent_counts then
+      return { status = "incompatible" }
+    end
+    local materials = {}
+    for index, item_id in ipairs(reagent_ids) do
+      local quantity = reagent_counts[index]
+      if type(item_id) ~= "number" or item_id <= 0 or type(quantity) ~= "number" or quantity <= 0 then
+        return { status = "incompatible" }
+      end
+      local name_ok, name = pcall(agent.item_name_s, item_id)
+      if not name_ok or type(name) ~= "string" then return { status = "incompatible" } end
+      materials[#materials + 1] = { item_id = item_id, name = name, quantity = quantity }
+    end
+    local recipe_name_ok, recipe_name = pcall(agent.spell_name_s, recipe_id)
+    local product_name_ok, product_name = pcall(agent.item_name_s, product_item_id)
+    if not recipe_name_ok or type(recipe_name) ~= "string" or not product_name_ok or type(product_name) ~= "string" then
+      return { status = "incompatible" }
+    end
+    local output_count = 1
+    if type(agent.get_num_made_by_sid) == "function" then
+      local output_ok, value = pcall(agent.get_num_made_by_sid, recipe_id)
+      if output_ok and type(value) == "number" and value > 0 then output_count = value end
+    end
+    recipes[#recipes + 1] = {
+      recipe_id = recipe_id,
+      name = recipe_name,
+      product_item_id = product_item_id,
+      product_name = product_name,
+      output_count = output_count,
+      materials = materials,
+      recipe_item_ids = type(info[16]) == "table" and info[16] or {},
+      quest_ids = type(info[17]) == "table" and info[17] or {},
+      object_ids = type(info[18]) == "table" and info[18] or {},
+    }
+  end
+  if #recipes == 0 then return { status = "empty", recipes = {} } end
+  table.sort(recipes, function(left, right) return left.recipe_id < right.recipe_id end)
+  return { status = "ok", recipes = recipes }
+end
+
 function Adapter:read_auctionator_prices()
   local auctionator = self.environment.auctionator
   local api = auctionator and auctionator.API and auctionator.API.v1
