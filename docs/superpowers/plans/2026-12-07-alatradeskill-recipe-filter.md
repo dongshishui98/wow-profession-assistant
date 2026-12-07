@@ -19,14 +19,14 @@
 
 - [ ] **Step 1: 写入适配器失败测试**
 
-在 `core_spec.lua` 的 Adapter 测试后新增一个最小的 `DataAgent` 桩：其中 `T_TradeSkill_ID = { [4] = 2259 }`、`T_TradeSkill_RecipeList = { [4] = { 2330 } }`，并实现 `get_info_by_sid`、`get_cid_by_sid`、`get_reagents_by_sid`、`spell_name_s`、`item_name_s`。验证 `Adapter:read_alatradeskill_recipes()` 返回 `ok`、炼金法术 ID `2330`、产物 ID 和材料数量；另验证缺少 `__ala_meta__.prof.DT.DataAgent` 时返回 `unavailable`，异常或材料数组长度不一致时返回 `incompatible`。
+在 `core_spec.lua` 的 Adapter 测试后新增一个最小的 `DataAgent` 桩：其中 `T_TradeSkill_ID = { [4] = 2259 }`、`T_TradeSkill_RecipeList = { [4] = { 1251743 } }`，并实现 `get_info_by_sid`、`get_cid_by_sid`、`get_reagents_by_sid`、`spell_name_s`、`item_name_s`。验证 `Adapter:read_alatradeskill_recipes()` 返回 `ok`、炼金法术 ID `1251743`、产物 ID 和材料数量；另验证缺少 `__ala_meta__.prof.DT.DataAgent` 时返回 `unavailable`，异常或材料数组长度不一致时返回 `incompatible`。
 
 ```lua
 local result = Adapter.new({
   get_alatradeskill_private = function() return { DT = { DataAgent = data_agent } } end,
 }):read_alatradeskill_recipes()
 assert_equal("ok", result.status)
-assert_equal(2330, result.recipes[1].recipe_id)
+assert_equal(1251743, result.recipes[1].recipe_id)
 assert_equal(250946, result.recipes[1].product_item_id)
 assert_equal(2, result.recipes[1].materials[1].quantity)
 ```
@@ -99,7 +99,7 @@ git commit -m "feat: read AlaTradeSkill recipe catalog"
 ```lua
 local model = Core.build_crafting_panel_model({
   catalog = catalog, pool = pool, prices = prices,
-  learned_recipe_ids = { [2330] = true }, filter = "all", craft_count = 1,
+  learned_recipe_ids = { [1251743] = true }, filter = "all", craft_count = 1,
 })
 assert_equal(2, #model.recipes)
 assert_equal(false, model.recipes[2].learned)
