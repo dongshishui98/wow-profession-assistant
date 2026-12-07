@@ -1097,6 +1097,22 @@ test("builds a repair potion crafting panel model with market data", function()
   assert_equal(true, model.recipes[1].market.complete)
 end)
 
+test("keeps market cost independent from account inventory", function()
+  local model = Core.build_crafting_panel_model({
+    prices = {
+      [250946] = { status = "ok", unit_price_copper = 10000 },
+      [3819] = { status = "ok", unit_price_copper = 1000 },
+      [4625] = { status = "ok", unit_price_copper = 500 },
+      [3372] = { status = "ok", unit_price_copper = 100 },
+    },
+    pool = { status = "ok", items = { [3819] = { quantity = 2 }, [4625] = { quantity = 2 }, [3372] = { quantity = 1 } } },
+    craft_count = 1,
+  })
+
+  assert_equal(3100, model.recipes[1].market.cost)
+  assert_equal(6400, model.recipes[1].market.profit)
+end)
+
 test("calculates purchasable crafts using linked inventory before budget", function()
   local plan = Core.build_investment_plan({ output_count = 1, materials = { { item_id = 3819, quantity = 2 } } },
     { [3819] = { quantity = 3 } }, { [3819] = { status = "ok", unit_price_copper = 10000 } },

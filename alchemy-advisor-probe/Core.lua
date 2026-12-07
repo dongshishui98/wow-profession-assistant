@@ -480,7 +480,7 @@ function Core.build_crafting_panel_model(input)
         entry.allocation = Core.build_material_allocation(input.pool, entry)
         local price = prices[material.item_id]
         complete = complete and price and price.status == "ok"
-        if price and price.status == "ok" then cost = cost + entry.missing * price.unit_price_copper end
+        if price and price.status == "ok" then cost = cost + material.quantity * craft_count * price.unit_price_copper end
         material_list[#material_list + 1] = entry
       end
       local market = { complete = complete == true, status = complete and "ok" or "incomplete" }
