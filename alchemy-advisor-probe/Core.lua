@@ -329,7 +329,7 @@ function Core.build_account_material_pool(preview)
     }
     for _, source in ipairs({ "bags", "character_bank", "mail" }) do
       local resolved = character.sources and character.sources[source]
-      if resolved and (resolved.origin == "authoritative" or resolved.origin == "supplemental_cache") then
+      if resolved and (resolved.origin == "realtime" or resolved.origin == "authoritative" or resolved.origin == "supplemental_cache") then
         for item_id, item in pairs(resolved.items or {}) do
           local quantity = item.quantity or 0
           local entry = pool.items[item_id] or {

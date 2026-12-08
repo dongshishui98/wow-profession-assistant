@@ -1075,6 +1075,23 @@ test("pools linked character mail but excludes unlinked cache", function()
   assert_equal("mail", pool.items[3819].contributions[1].source)
 end)
 
+test("pools a linked character realtime backpack while excluding unlinked cache", function()
+  local preview = Core.build_inventory_reconciliation_preview({
+    syndicator_owner_links = { current = { owner_label = "当前角色", syndicator_owner = "当前角色-PvP" } },
+    inventory_snapshots = {},
+  }, { status = "ok", characters = {
+    ["当前角色-PvP"] = { bags = {}, character_bank = {}, mail = {} },
+    ["陌生角色-PvP"] = { bags = { [3819] = 99 }, character_bank = {}, mail = {} },
+  } }, {
+    status = "ok",
+    snapshot = { owner_id = "current", items = { [3819] = { item_id = 3819, quantity = 5 } } },
+  })
+  local pool = Core.build_account_material_pool(preview)
+
+  assert_equal(5, pool.items[3819] and pool.items[3819].quantity or 0)
+  assert_equal("realtime", pool.items[3819] and pool.items[3819].contributions[1].origin)
+end)
+
 test("builds per-character material allocation", function()
   local pool = { status = "ok", characters = { { owner_label = "主号", sources = {
     bags = { origin = "authoritative", items = { [3819] = { quantity = 1 } } },
