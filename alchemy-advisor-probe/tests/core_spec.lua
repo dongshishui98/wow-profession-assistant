@@ -1564,7 +1564,7 @@ test("filters a crafting catalog by learned recipes", function()
     status = "ok",
     recipes = {
       { recipe_id = 1251743, name = "修补药水", product_item_id = 250946, output_count = 1, materials = { { item_id = 3819, name = "冬刺草", quantity = 2 } } },
-      { recipe_id = 9999, name = "未学药水", product_item_id = 9998, output_count = 1, materials = { { item_id = 9997, name = "未知草", quantity = 1 } } },
+      { recipe_id = 9999, name = "未学药水", product_item_id = 9998, output_count = 1, recipe_item_ids = { 13476 }, materials = { { item_id = 9997, name = "未知草", quantity = 1 } } },
     },
   }
   local input = {
@@ -1587,6 +1587,19 @@ test("filters a crafting catalog by learned recipes", function()
   assert_equal(true, all.recipes[1].learned)
   assert_equal(false, all.recipes[2].learned)
   assert_equal(false, all.recipes[2].can_search_auction_house)
+  assert_equal(13476, all.recipes[2].recipe_item_ids[1])
+end)
+
+test("formats unlearned recipe source labels and market states", function()
+  local source_lines = Panel.format_recipe_source_lines({
+    formula_item_id = 13476,
+    market = { state = "needs_scan" },
+    sources = { { kind = "vendor", npc_name = "配方商人", map_id = 1427, x = 48.2, y = 21.9, provenance = { "QuestieDB" } } },
+  })
+
+  assert_equal("图纸 #13476", source_lines[1].text)
+  assert_equal("拍卖行：待确认（请先完整扫描拍卖行）", source_lines[2].text)
+  assert_equal("商人购买：配方商人（1427 48.2, 21.9） [QuestieDB]", source_lines[3].text)
 end)
 
 test("does not search Auctionator for an unlearned panel recipe", function()

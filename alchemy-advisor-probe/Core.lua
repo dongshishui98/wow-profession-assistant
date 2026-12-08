@@ -532,6 +532,7 @@ function Core.build_crafting_panel_model(input)
       local investment = complete and Core.build_investment_plan(source, input.pool.items or {}, prices, product_price, investment_copper) or nil
       recipes[#recipes + 1] = {
         recipe_id = source.recipe_id, name = source.name, product_item_id = source.product_item_id,
+        recipe_item_ids = source.recipe_item_ids,
         product_name = source.product_name, craft_count = craft_count, learned = learned,
         can_search_auction_house = learned or input.catalog == nil,
         materials = gap.materials, material_list = material_list, market = market, investment = investment,

@@ -49,7 +49,7 @@ local function product_location_text(hints)
 end
 
 function Panel.new(environment)
-  return setmetatable({ environment = environment, craft_count = 1 }, Panel)
+  return setmetatable({ environment = environment, craft_count = 1, expanded_source_kinds = {} }, Panel)
 end
 
 function Panel.format_material_allocation(allocation)
@@ -71,6 +71,27 @@ function Panel.format_recipe_row(recipe, sort_mode)
     return { first = tostring(investment.craft_count or 0), second = plain_money(recipe.market and recipe.market.profit or 0), third = plain_money(investment.net_profit or 0) }
   end
   return { first = market_value(recipe, "after_tax"), second = market_value(recipe, "profit"), third = recipe.market and recipe.market.profit_rate and string.format("%.2f%%", recipe.market.profit_rate) or "--" }
+end
+
+function Panel.format_recipe_source_lines(recipe_sources)
+  if type(recipe_sources) ~= "table" then return {} end
+  if type(recipe_sources.formula_item_id) ~= "number" then return { { text = "配方获取：暂无来源资料" } } end
+  local lines = { { text = "图纸 #" .. recipe_sources.formula_item_id } }
+  local market_labels = {
+    in_stock = "拍卖行：有货 " .. money(recipe_sources.market and recipe_sources.market.lowest_price),
+    needs_scan = "拍卖行：待确认（请先完整扫描拍卖行）",
+    out_of_stock_after_scan = "拍卖行：扫描后无货",
+    unavailable = "拍卖行：未接入 Auctionator",
+  }
+  lines[#lines + 1] = { text = market_labels[recipe_sources.market and recipe_sources.market.state] or "拍卖行：待确认（请先完整扫描拍卖行）" }
+  local labels = { vendor = "商人购买", drop = "掉落", container = "容器/板条箱图纸", quest_reward = "任务奖励", trainer = "训练师" }
+  for _, source in ipairs(recipe_sources.sources or {}) do
+    local location = source.npc_name or "未知来源"
+    if source.map_id and source.x and source.y then location = location .. string.format("（%s %.1f, %.1f）", source.map_id, source.x, source.y) end
+    local provenance = type(source.provenance) == "table" and table.concat(source.provenance, " + ") or ""
+    lines[#lines + 1] = { text = (labels[source.kind] or source.kind) .. "：" .. location .. (provenance ~= "" and " [" .. provenance .. "]" or ""), source = source }
+  end
+  return lines
 end
 
 function Panel:ensure_frame()
@@ -192,6 +213,7 @@ function Panel:ensure_frame()
   frame.craft_count = craftCount
   frame.detail = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   frame.detail:SetPoint("TOPLEFT", 16, -14); frame.detail:SetJustifyH("LEFT"); frame.detail:SetWidth(550)
+  frame.source_lines, frame.source_actions = {}, {}
   local scroll = create("ScrollFrame", nil, right, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 12, Panel.material_scroll_top(0)); scroll:SetPoint("BOTTOMRIGHT", -28, 44)
   local content = create("Frame", nil, scroll)
@@ -225,6 +247,79 @@ function Panel:selected_recipe()
     if recipe.recipe_id == self.model.selected_recipe_id then return recipe end
   end
   return self.model.recipes and self.model.recipes[1] or nil
+end
+
+function Panel:render_recipe_sources(frame, recipe, detail_height)
+  local y, index, action_index = -14 - detail_height - 8, 0, 0
+  local function action(label, anchor_y, handler)
+    action_index = action_index + 1
+    local button = frame.source_actions[action_index]
+    if not button then
+      button = self.environment.create_frame("Button", nil, frame, "UIPanelButtonTemplate")
+      button:SetSize(56, 17)
+      frame.source_actions[action_index] = button
+    end
+    button:ClearAllPoints(); button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -24, anchor_y + 2)
+    button:SetText(label); button:SetScript("OnClick", handler); button:Show()
+  end
+  local groups = {}
+  for _, source in ipairs((recipe.recipe_sources and recipe.recipe_sources.sources) or {}) do
+    groups[source.kind] = groups[source.kind] or {}
+    groups[source.kind][#groups[source.kind] + 1] = source
+  end
+  local lines = Panel.format_recipe_source_lines({ formula_item_id = recipe.recipe_sources and recipe.recipe_sources.formula_item_id, market = recipe.recipe_sources and recipe.recipe_sources.market, sources = {} })
+  for _, line in ipairs(lines) do
+    index = index + 1
+    local text = frame.source_lines[index]
+      if not text then
+      text = frame:GetParent() and frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      text:SetJustifyH("LEFT"); text:SetWidth(440); frame.source_lines[index] = text
+    end
+    text:ClearAllPoints(); text:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, y); text:SetText(line.text); text:Show()
+    y = y - 18
+  end
+  for _, kind in ipairs({ "vendor", "drop", "container", "quest_reward", "trainer" }) do
+    local sources = groups[kind]
+    if sources then
+    local key = tostring(recipe.recipe_id) .. ":" .. kind
+    local visible_count = self.expanded_source_kinds[key] and #sources or math.min(1, #sources)
+    for source_index = 1, visible_count do
+      local source = sources[source_index]
+      index = index + 1
+      local text = frame.source_lines[index]
+      if not text then text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); text:SetWidth(440); frame.source_lines[index] = text end
+      text:ClearAllPoints(); text:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, y)
+      local labels = { vendor = "商人购买", drop = "掉落", container = "容器/板条箱图纸", quest_reward = "任务奖励", trainer = "训练师" }
+      local location = source.npc_name or "未知来源"
+      if source.map_id and source.x and source.y then location = location .. string.format("（%s %.1f, %.1f）", source.map_id, source.x, source.y) end
+      local provenance = type(source.provenance) == "table" and table.concat(source.provenance, " + ") or ""
+      text:SetText((labels[source.kind] or source.kind) .. "：" .. location .. (provenance ~= "" and " [" .. provenance .. "]" or ""))
+      text:SetWidth(440); text:Show()
+      if source.map_id and source.x and source.y then
+        action("导航", y, function()
+          if self.on_source_location_selected then self.on_source_location_selected(source) end
+        end)
+      end
+      y = y - 18
+    end
+    if #sources > 1 then
+      index = index + 1
+      local text = frame.source_lines[index]
+      if not text then text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); text:SetWidth(440); frame.source_lines[index] = text end
+      text:ClearAllPoints(); text:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, y)
+      text:SetText(self.expanded_source_kinds[key] and "收起" or "+" .. (#sources - visible_count) .. "处")
+      text:Show()
+      action(self.expanded_source_kinds[key] and "收起" or "展开", y, function()
+        self.expanded_source_kinds[key] = not self.expanded_source_kinds[key]
+        self:render(self.model)
+      end)
+      y = y - 18
+    end
+    end
+  end
+  for line_index = index + 1, #frame.source_lines do frame.source_lines[line_index]:Hide() end
+  for button_index = action_index + 1, #frame.source_actions do frame.source_actions[button_index]:Hide() end
+  return -y - 14
 end
 
 function Panel:render_material_allocations(frame, materials)
@@ -332,10 +427,11 @@ function Panel:render(model)
     text = text .. "税后售价：" .. money(recipe.market.after_tax) .. "\n材料成本：" .. money(recipe.market.cost) .. "\n税后利润：" .. money(recipe.market.profit) .. "\n利润率：" .. string.format("%.2f%%", recipe.market.profit_rate or 0) .. "\n\n"
   else text = text .. "价格数据不完整\n\n" end
   text = text .. product_location_text(recipe.product_locations)
-  if not recipe.learned then text = text .. "\n配方获取：该版本暂无来源数据\n该配方尚未由账号角色学会" end
+  if not recipe.learned then text = text .. "\n配方获取：\n" end
   frame.detail:SetText(text)
+  local source_height = self:render_recipe_sources(frame, recipe, frame.detail:GetStringHeight())
   frame.material_scroll:ClearAllPoints()
-  frame.material_scroll:SetPoint("TOPLEFT", 12, Panel.material_scroll_top(frame.detail:GetStringHeight()))
+  frame.material_scroll:SetPoint("TOPLEFT", 12, Panel.material_scroll_top(frame.detail:GetStringHeight() + source_height))
   frame.material_scroll:SetPoint("BOTTOMRIGHT", -28, 44)
   frame.material_scroll:Show()
   self:render_material_allocations(frame, recipe.material_list)

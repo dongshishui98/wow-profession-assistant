@@ -1,4 +1,5 @@
 local Adapter = _G.AlchemyAdvisorProbeAdapter or require("WowAdapter")
+local RecipeSourceService = _G.AlchemyAdvisorProbeRecipeSourceService or require("RecipeSourceService")
 
 local Entry = {}
 Entry.__index = Entry
@@ -24,8 +25,13 @@ function Entry.new(environment)
     entry.panel.on_sort_mode_changed = function(mode) entry:set_panel_sort_mode(mode) end
     entry.panel.on_investment_changed = function(gold) entry:set_panel_investment(gold) end
     entry.panel.on_recipe_selected = function(recipe_id) entry:select_panel_recipe(recipe_id) end
+    entry.panel.on_source_location_selected = function(source) entry:open_source_location(source) end
   end
   return entry
+end
+
+function Entry:open_source_location(source)
+  return self.adapter:open_map_waypoint(source)
 end
 
 function Entry:build_crafting_panel_model()
@@ -50,6 +56,9 @@ function Entry:build_crafting_panel_model()
       for _, material in ipairs(recipe.materials) do
         if not seen[material.item_id] then seen[material.item_id] = true; item_ids[#item_ids + 1] = material.item_id end
       end
+      for _, formula_item_id in ipairs(recipe.recipe_item_ids or {}) do
+        if not seen[formula_item_id] then seen[formula_item_id] = true; item_ids[#item_ids + 1] = formula_item_id end
+      end
     end
   end
   local model_input = {
@@ -69,6 +78,15 @@ function Entry:build_crafting_panel_model()
   if model.status == "ok" then
     for _, recipe in ipairs(model.recipes) do
       recipe.icon = self.adapter:read_item_icon(recipe.product_item_id)
+      if not recipe.learned then
+        local formula_item_id = type(recipe.recipe_item_ids) == "table" and recipe.recipe_item_ids[1] or nil
+        local providers = formula_item_id and self.adapter:read_recipe_source_providers(formula_item_id) or {}
+        recipe.recipe_sources = RecipeSourceService.resolve(recipe, providers)
+        recipe.recipe_sources.market = RecipeSourceService.resolve_market(
+          formula_item_id and model_input.prices[formula_item_id] or nil,
+          self.adapter:get_auctionator_full_scan_state()
+        )
+      end
     end
   end
   return model
