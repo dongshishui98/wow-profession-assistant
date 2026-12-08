@@ -1148,7 +1148,7 @@ test("defines the taller stacked crafting panel layout", function()
   assert_equal(608, Panel.layout.column_height)
   assert_equal(14, Panel.layout.recipe_row_count)
   assert_equal("FULLSCREEN_DIALOG", Panel.layout.frame_strata)
-  assert_equal(.82, Panel.layout.background_alpha)
+  assert_equal(1, Panel.layout.background_alpha)
 end)
 
 test("reports a linked inventory preview without collecting inventory", function()

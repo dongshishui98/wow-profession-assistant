@@ -7,7 +7,7 @@ Panel.layout = {
   column_height = 608,
   recipe_row_count = 14,
   frame_strata = "FULLSCREEN_DIALOG",
-  background_alpha = .82,
+  background_alpha = 1,
 }
 
 function Panel.material_scroll_top(detail_height)
