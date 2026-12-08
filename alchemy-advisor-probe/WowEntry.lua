@@ -43,6 +43,7 @@ function Entry:refresh_current_alchemy_recipe_snapshot()
 end
 
 function Entry:build_crafting_panel_model()
+  self.adapter:link_current_syndicator_owner()
   self:refresh_current_alchemy_recipe_snapshot()
   local core = _G.AlchemyAdvisorProbeCore or require("Core")
   local now = self.adapter.environment.now

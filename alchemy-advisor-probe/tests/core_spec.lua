@@ -1844,6 +1844,42 @@ test("refreshes the current alchemy snapshot before building the panel", functio
   assert_equal(true, recipes[17635].learned)
 end)
 
+test("automatically links the current character before building the panel inventory", function()
+  local db = {}
+  local entry = Entry.new({
+    db = db,
+    now = function() return 42 end,
+    get_player_identity = function()
+      return { full_name = "新角色", realm = "PvP", guid = "Player-new" }
+    end,
+    syndicator = { API = {
+      GetCurrentCharacter = function() return "新角色-PvP" end,
+      GetAllCharacters = function() return { "新角色-PvP", "未确认角色-PvP" } end,
+      GetByCharacterFullName = function(name)
+        if name == "新角色-PvP" then return { bags = { { { itemID = 3819, itemCount = 5 } } } } end
+        return { bags = { { { itemID = 3819, itemCount = 99 } } } }
+      end,
+    } },
+    container = {
+      GetContainerNumSlots = function() return 0 end,
+      GetContainerItemInfo = function() return nil end,
+    },
+    backpack_container_ids = { 0 },
+    get_alatradeskill_private = function() return nil end,
+    print = function() end,
+  })
+
+  entry:build_crafting_panel_model()
+  entry:build_crafting_panel_model()
+
+  local link = db.syndicator_owner_links and db.syndicator_owner_links["Player-new"]
+  local link_count = 0
+  for _ in pairs(db.syndicator_owner_links or {}) do link_count = link_count + 1 end
+
+  assert_equal("新角色-PvP", link and link.syndicator_owner)
+  assert_equal(1, link_count)
+end)
+
 test("keeps learned snapshots when the alchemy profession is not open", function()
   local db = { recipe_snapshots = {
     ["主号-无限"] = { owner_key = "主号-无限", profession_name = "炼金术", recipes = { [17635] = { recipe_id = 17635 } } },
