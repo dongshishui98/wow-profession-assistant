@@ -461,10 +461,12 @@ function Core.build_product_location_hints(pool, item_id, current_owner_id)
   return hints
 end
 
-function Core.build_investment_plan(recipe, pool_items, prices, product_price, budget_copper)
+function Core.build_investment_plan(recipe, pool_items, prices, product_price, budget_copper, max_crafts)
+  max_crafts = max_crafts or 50
   if type(recipe) ~= "table" or type(pool_items) ~= "table" or type(prices) ~= "table"
     or type(product_price) ~= "table" or product_price.status ~= "ok"
-    or type(budget_copper) ~= "number" or budget_copper < 0 then return { status = "invalid" } end
+    or type(budget_copper) ~= "number" or budget_copper < 0
+    or type(max_crafts) ~= "number" or max_crafts < 1 or max_crafts % 1 ~= 0 then return { status = "invalid" } end
   local function purchase_cost(crafts)
     local total = 0
     for _, material in ipairs(recipe.materials or {}) do
@@ -476,7 +478,7 @@ function Core.build_investment_plan(recipe, pool_items, prices, product_price, b
     return total
   end
   local crafts, cost = 0, 0
-  while crafts < 10000 do
+  while crafts < max_crafts do
     local next_cost = purchase_cost(crafts + 1)
     if not next_cost or next_cost > budget_copper then break end
     crafts, cost = crafts + 1, next_cost
@@ -498,11 +500,13 @@ function Core.build_crafting_panel_model(input)
   local filter = input.filter or (input.catalog and "learned" or "all")
   if filter ~= "all" and filter ~= "learned" then return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} } end
   local prices = input.prices or {}
-  local sort_mode = input.sort_mode or "profit_rate"
+  local sort_mode = input.sort_mode or "investment_profit"
   local investment_copper = input.investment_copper or 200000
+  local max_crafts = input.max_crafts or 50
   if sort_mode ~= "profit_rate" and sort_mode ~= "after_tax_profit" and sort_mode ~= "investment_profit" then
     return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} }
   end
+  if type(max_crafts) ~= "number" or max_crafts < 1 or max_crafts % 1 ~= 0 then return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} } end
   local learned_recipe_ids = input.learned_recipe_ids or {}
   local recipes = {}
   for _, source in ipairs(catalog.recipes or {}) do
@@ -529,7 +533,7 @@ function Core.build_crafting_panel_model(input)
         market.cost, market.profit = cost, market.after_tax - cost
         if cost > 0 then market.profit_rate = market.profit / cost * 100 end
       end
-      local investment = complete and Core.build_investment_plan(source, input.pool.items or {}, prices, product_price, investment_copper) or nil
+      local investment = complete and Core.build_investment_plan(source, input.pool.items or {}, prices, product_price, investment_copper, max_crafts) or nil
       recipes[#recipes + 1] = {
         recipe_id = source.recipe_id, name = source.name, product_item_id = source.product_item_id,
         recipe_item_ids = source.recipe_item_ids,
@@ -562,7 +566,7 @@ function Core.build_crafting_panel_model(input)
   if not selected_found then selected_recipe_id = recipes[1] and recipes[1].recipe_id or nil end
   return {
     status = "ok", professions = Core.PANEL_PROFESSIONS, recipes = recipes,
-    filter = filter, selected_recipe_id = selected_recipe_id, sort_mode = sort_mode, investment_copper = investment_copper,
+    filter = filter, selected_recipe_id = selected_recipe_id, sort_mode = sort_mode, investment_copper = investment_copper, max_crafts = max_crafts,
     price_read_at = input.price_read_at,
   }
 end

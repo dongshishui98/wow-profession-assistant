@@ -12,8 +12,9 @@ function Entry.new(environment)
     print = environment.print,
     panel_craft_count = 1,
     panel_filter = "learned",
-    panel_sort_mode = "profit_rate",
+    panel_sort_mode = "investment_profit",
     panel_investment_copper = 200000,
+    panel_max_crafts = 50,
     panel_selected_recipe_id = nil,
   }, Entry)
   entry.adapter:watch_auctionator_full_scan()
@@ -24,6 +25,7 @@ function Entry.new(environment)
     entry.panel.on_filter_changed = function(filter) entry:set_panel_filter(filter) end
     entry.panel.on_sort_mode_changed = function(mode) entry:set_panel_sort_mode(mode) end
     entry.panel.on_investment_changed = function(gold) entry:set_panel_investment(gold) end
+    entry.panel.on_max_crafts_changed = function(max_crafts) entry:set_panel_max_crafts(max_crafts) end
     entry.panel.on_recipe_selected = function(recipe_id) entry:select_panel_recipe(recipe_id) end
     entry.panel.on_source_location_selected = function(source) entry:open_source_location(source) end
   end
@@ -77,6 +79,7 @@ function Entry:build_crafting_panel_model()
     craft_count = self.panel_craft_count,
     sort_mode = self.panel_sort_mode,
     investment_copper = self.panel_investment_copper,
+    max_crafts = self.panel_max_crafts,
     current_owner_id = self.adapter:get_current_owner().owner_id,
     price_read_at = price_read_at,
   }
@@ -121,6 +124,12 @@ end
 function Entry:set_panel_investment(gold)
   if type(gold) ~= "number" or gold < 0 then return { status = "invalid_investment" } end
   self.panel_investment_copper = math.floor(gold * 10000 + .5)
+  return self:render_crafting_panel()
+end
+
+function Entry:set_panel_max_crafts(max_crafts)
+  if type(max_crafts) ~= "number" or max_crafts < 1 or max_crafts % 1 ~= 0 then return { status = "invalid_max_crafts" } end
+  self.panel_max_crafts = max_crafts
   return self:render_crafting_panel()
 end
 

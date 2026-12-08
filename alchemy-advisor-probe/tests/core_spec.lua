@@ -1783,4 +1783,17 @@ test("keeps learned snapshots when the alchemy profession is not open", function
   assert_equal(true, Core.collect_learned_recipe_ids(db, "炼金术")[17635])
 end)
 
+test("caps investment plans and defaults the panel to investment profit", function()
+  local recipe = { output_count = 1, materials = { { item_id = 1, quantity = 1 } } }
+  local prices = { [1] = { status = "ok", unit_price_copper = 100 }, [2] = { status = "ok", unit_price_copper = 200 } }
+  local plan = Core.build_investment_plan(recipe, {}, prices, prices[2], 1000000, 50)
+  local entry = Entry.new({ panel = { render = function() end }, print = function() end })
+
+  assert_equal(50, plan.craft_count)
+  assert_equal(4500, plan.net_profit)
+  assert_equal("investment_profit", entry.panel_sort_mode)
+  assert_equal(50, entry.panel_max_crafts)
+  assert_equal("invalid_max_crafts", entry:set_panel_max_crafts(0).status)
+end)
+
 finish()

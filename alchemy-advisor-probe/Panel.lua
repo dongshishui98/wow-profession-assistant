@@ -173,6 +173,15 @@ function Panel:ensure_frame()
   local investment_unit = left:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   investment_unit:SetPoint("LEFT", investment, "RIGHT", 5, 0); investment_unit:SetText("金")
   frame.investment = investment
+  local max_crafts_label = left:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  max_crafts_label:SetPoint("LEFT", investment_unit, "RIGHT", 12, 0); max_crafts_label:SetText("最多制作")
+  local max_crafts = create("EditBox", nil, left, "InputBoxTemplate")
+  max_crafts:SetSize(40, 20); max_crafts:SetPoint("LEFT", max_crafts_label, "RIGHT", 6, 0); max_crafts:SetAutoFocus(false); max_crafts:SetNumeric(true)
+  max_crafts:SetScript("OnEnterPressed", function(box)
+    if self.on_max_crafts_changed then self.on_max_crafts_changed(tonumber(box:GetText())) end
+    box:ClearFocus()
+  end)
+  frame.max_crafts = max_crafts
   local price_timestamp = left:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   price_timestamp:SetPoint("TOPLEFT", 12, -55); price_timestamp:SetTextColor(.5, .5, .5)
   frame.price_timestamp = price_timestamp
@@ -397,6 +406,7 @@ function Panel:render(model)
   local sort_labels = { profit_rate = "按利润率 ▼", after_tax_profit = "按税后利润 ▼", investment_profit = "按投入净利 ▼" }
   frame.sort:SetText(sort_labels[model.sort_mode] or sort_labels.profit_rate)
   frame.investment:SetText(string.format("%.2f", (model.investment_copper or 0) / 10000):gsub("%.00$", ""))
+  frame.max_crafts:SetText(tostring(model.max_crafts or 50))
   frame.price_timestamp:SetText(Panel.format_timestamp(model.price_read_at))
   if model.sort_mode == "investment_profit" then
     frame.columns:SetText("预算可制    税后利润    投入净利")
