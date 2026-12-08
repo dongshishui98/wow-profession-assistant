@@ -134,7 +134,7 @@ function Panel:ensure_frame()
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 18, -14)
-  title:SetText("炼金经营决策助手")
+  title:SetText("专业加工助手")
   local close = create("Button", nil, frame, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -4, -4)
 

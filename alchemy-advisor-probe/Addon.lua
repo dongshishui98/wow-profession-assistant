@@ -13,31 +13,34 @@ function Addon.build_backpack_container_ids(wow)
 end
 
 local function create_entry_button(environment, parent, key, text, point, entry)
-  if not parent or parent[key] then return parent and parent[key] or nil end
-  if type(environment.create_frame) ~= "function" then return nil end
-  local button = environment.create_frame("Button", nil, parent, "UIPanelButtonTemplate")
-  if not button then return nil end
-  if type(button.SetSize) == "function" then button:SetSize(100, 22) end
+  if not parent then return nil end
+  local button = parent[key]
+  if button then
+    if type(button.ClearAllPoints) == "function" then button:ClearAllPoints() end
+  end
+  if not button then
+    if type(environment.create_frame) ~= "function" then return nil end
+    button = environment.create_frame("Button", nil, parent, "UIPanelButtonTemplate")
+    if not button then return nil end
+    parent[key] = button
+  end
+  if type(button.SetSize) == "function" then button:SetSize(118, 22) end
   if type(button.SetPoint) == "function" then button:SetPoint(point[1], point[2], point[3], point[4], point[5]) end
   if type(button.SetText) == "function" then button:SetText(text) end
   if type(button.SetScript) == "function" then
     button:SetScript("OnClick", function() entry:toggle_crafting_panel() end)
   end
-  parent[key] = button
   return button
 end
 
 function Addon.install_entry_points(environment, entry)
   local auction_frame = type(environment.get_auction_house_frame) == "function"
     and environment.get_auction_house_frame() or nil
-  create_entry_button(environment, auction_frame, "AlchemyAdvisorProbeAuctionEntry", "炼金助手", { "TOPRIGHT", auction_frame, "TOPRIGHT", -62, -28 }, entry)
+  create_entry_button(environment, auction_frame, "AlchemyAdvisorProbeAuctionEntry", "专业加工助手", { "TOPLEFT", auction_frame, "TOPLEFT", 14, -44 }, entry)
 
   local profession_frame = type(environment.get_profession_frame) == "function"
     and environment.get_profession_frame() or nil
-  if type(environment.is_alchemy_profession_open) == "function"
-    and environment.is_alchemy_profession_open() == true then
-    create_entry_button(environment, profession_frame, "AlchemyAdvisorProbeProfessionEntry", "经营决策", { "TOPRIGHT", profession_frame, "TOPRIGHT", -62, -28 }, entry)
-  end
+  create_entry_button(environment, profession_frame, "AlchemyAdvisorProbeProfessionEntry", "专业加工助手", { "TOPRIGHT", profession_frame, "TOPRIGHT", -62, -28 }, entry)
 end
 
 function Addon.register(environment)

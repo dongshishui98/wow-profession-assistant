@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: AlchemyAdvisorProbe
+## Title: 专业加工助手
 ## Notes: Read-only compatibility probe for Auctionator and AlaTradeSkill.
 ## Notes-zhCN: Auctionator 与 AlaTradeSkill 的只读兼容性探针。
 ## Author: Codex

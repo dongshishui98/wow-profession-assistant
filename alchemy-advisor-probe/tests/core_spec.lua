@@ -185,49 +185,47 @@ test("includes the reagent bag in live backpack scans", function()
   assert_equal(5, ids[6])
 end)
 
-test("installs auction and alchemy entry buttons that open the shared panel", function()
+test("installs and repositions unified assistant entries for every profession", function()
   local buttons, opened = {}, 0
+  local auction_frame, profession_frame = {}, {}
   local function create_button()
-    local button = { scripts = {} }
-    function button:SetSize() end
-    function button:SetPoint() end
-    function button:SetText() end
+    local button = { scripts = {}, clear_count = 0 }
+    function button:SetSize(width, height) self.width, self.height = width, height end
+    function button:ClearAllPoints() self.clear_count = self.clear_count + 1 end
+    function button:SetPoint(...) self.point = { ... } end
+    function button:SetText(text) self.text = text end
     function button:SetScript(event, handler) self.scripts[event] = handler end
     buttons[#buttons + 1] = button
     return button
   end
   local entry = { toggle_crafting_panel = function() opened = opened + 1 end }
-  Addon.install_entry_points({
+  local environment = {
     create_frame = create_button,
-    get_auction_house_frame = function() return {} end,
-    get_profession_frame = function() return {} end,
-    is_alchemy_profession_open = function() return true end,
-  }, entry)
+    get_auction_house_frame = function() return auction_frame end,
+    get_profession_frame = function() return profession_frame end,
+    is_alchemy_profession_open = function() return false end,
+  }
+
+  Addon.install_entry_points(environment, entry)
+  Addon.install_entry_points(environment, entry)
 
   assert_equal(2, #buttons)
-  buttons[1].scripts.OnClick()
-  buttons[2].scripts.OnClick()
+  local auction, profession = auction_frame.AlchemyAdvisorProbeAuctionEntry, profession_frame.AlchemyAdvisorProbeProfessionEntry
+  assert_equal("专业加工助手", auction.text)
+  assert_equal("专业加工助手", profession.text)
+  assert_equal(118, auction.width)
+  assert_equal(22, auction.height)
+  assert_equal("TOPLEFT", auction.point[1])
+  assert_equal(14, auction.point[4])
+  assert_equal(-44, auction.point[5])
+  assert_equal("TOPRIGHT", profession.point[1])
+  assert_equal(-62, profession.point[4])
+  assert_equal(-28, profession.point[5])
+  assert_equal(1, auction.clear_count)
+  assert_equal(1, profession.clear_count)
+  auction.scripts.OnClick()
+  profession.scripts.OnClick()
   assert_equal(2, opened)
-end)
-
-test("does not install the profession entry outside alchemy", function()
-  local buttons = {}
-  Addon.install_entry_points({
-    create_frame = function()
-      local button = {}
-      function button:SetSize() end
-      function button:SetPoint() end
-      function button:SetText() end
-      function button:SetScript() end
-      buttons[#buttons + 1] = button
-      return button
-    end,
-    get_auction_house_frame = function() return {} end,
-    get_profession_frame = function() return {} end,
-    is_alchemy_profession_open = function() return false end,
-  }, { toggle_crafting_panel = function() end })
-
-  assert_equal(1, #buttons)
 end)
 
 test("reports the two source statuses separately", function()
