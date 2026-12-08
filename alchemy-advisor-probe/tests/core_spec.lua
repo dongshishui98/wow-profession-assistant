@@ -1730,4 +1730,57 @@ test("switches the panel between learned and all AlaTradeSkill recipes", functio
   assert_equal(2, #rendered)
 end)
 
+test("refreshes the current alchemy snapshot before building the panel", function()
+  local db = { recipe_snapshots = {
+    ["主号-无限"] = { owner_key = "主号-无限", profession_name = "炼金术", recipes = { [1251743] = { recipe_id = 1251743 } } },
+  } }
+  local agent = {
+    T_TradeSkill_ID = { [4] = 2259 },
+    T_TradeSkill_RecipeList = { [4] = { 1251743, 17635 } },
+    get_info_by_sid = function(recipe_id) return { nil, nil, 4, recipe_id, recipe_id == 17635 and 13510 or 250946 } end,
+    get_cid_by_sid = function(recipe_id) return recipe_id == 17635 and 13510 or 250946 end,
+    get_reagents_by_sid = function(recipe_id)
+      return recipe_id == 17635 and { 8836 } or { 3819 }, { 1 }
+    end,
+    get_num_made_by_sid = function() return 1 end,
+    spell_name_s = function(recipe_id) return recipe_id == 17635 and "泰坦合剂" or "修补药水" end,
+    item_name_s = function(item_id) return ({ [250946] = "修补药水", [13510] = "泰坦合剂", [3819] = "冬刺草", [8836] = "阿尔萨斯之泪" })[item_id] end,
+  }
+  local entry = Entry.new({
+    db = db, player_name = "主号", realm = "无限", now = function() return 2 end,
+    is_alchemy_profession_open = function() return true end,
+    trade_skill_ui = {
+      GetAllRecipeIDs = function() return { 1251743, 17635 } end,
+      GetRecipeInfo = function(recipe_id) return { name = recipe_id == 17635 and "泰坦合剂" or "修补药水", learned = true } end,
+      GetTradeSkillLineForRecipe = function() return 171 end,
+      GetProfessionInfoBySkillLineID = function() return { professionName = "炼金术" } end,
+    },
+    get_alatradeskill_private = function() return { DT = { DataAgent = agent } } end,
+    print = function() end,
+  })
+
+  local model = entry:build_crafting_panel_model()
+  local recipes = {}
+  for _, recipe in ipairs(model.recipes) do recipes[recipe.recipe_id] = recipe end
+
+  assert_equal(true, Core.collect_learned_recipe_ids(db, "炼金术")[17635])
+  assert_equal(true, recipes[17635].learned)
+end)
+
+test("keeps learned snapshots when the alchemy profession is not open", function()
+  local db = { recipe_snapshots = {
+    ["主号-无限"] = { owner_key = "主号-无限", profession_name = "炼金术", recipes = { [17635] = { recipe_id = 17635 } } },
+  } }
+  local entry = Entry.new({
+    db = db, player_name = "主号", realm = "无限",
+    is_alchemy_profession_open = function() return false end,
+    trade_skill_ui = { GetAllRecipeIDs = function() error("must not capture") end },
+    print = function() end,
+  })
+
+  entry:build_crafting_panel_model()
+
+  assert_equal(true, Core.collect_learned_recipe_ids(db, "炼金术")[17635])
+end)
+
 finish()

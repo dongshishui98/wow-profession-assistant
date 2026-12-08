@@ -34,7 +34,14 @@ function Entry:open_source_location(source)
   return self.adapter:open_map_waypoint(source)
 end
 
+function Entry:refresh_current_alchemy_recipe_snapshot()
+  local is_open = self.adapter.environment.is_alchemy_profession_open
+  if type(is_open) ~= "function" or is_open() ~= true then return { status = "not_open" } end
+  return self.adapter:capture_open_profession_recipes()
+end
+
 function Entry:build_crafting_panel_model()
+  self:refresh_current_alchemy_recipe_snapshot()
   local core = _G.AlchemyAdvisorProbeCore or require("Core")
   local now = self.adapter.environment.now
   local price_read_at = type(now) == "function" and now() or nil
