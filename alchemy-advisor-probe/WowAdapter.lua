@@ -32,6 +32,74 @@ function Adapter:read_item_icon(item_id)
   return nil
 end
 
+local function safe_call(target, method, ...)
+  if type(target) ~= "table" or type(target[method]) ~= "function" then return nil end
+  local ok, value = pcall(target[method], ...)
+  return ok and value or nil
+end
+
+local function append_questie_npc_sources(destination, kind, npc_id, npc_api)
+  if type(npc_id) ~= "number" or npc_id <= 0 then return end
+  local name = safe_call(npc_api, "name", npc_id)
+  local spawns = safe_call(npc_api, "spawns", npc_id)
+  local added = false
+  if type(spawns) == "table" then
+    for map_id, points in pairs(spawns) do
+      if type(map_id) == "number" and type(points) == "table" then
+        for _, point in ipairs(points) do
+          local x = type(point) == "table" and (point.x or point[1]) or nil
+          local y = type(point) == "table" and (point.y or point[2]) or nil
+          if type(x) == "number" and type(y) == "number" then
+            destination[#destination + 1] = {
+              kind = kind, npc_id = npc_id, npc_name = name, map_id = map_id, x = x, y = y, provenance = "QuestieDB",
+            }
+            added = true
+          end
+        end
+      end
+    end
+  end
+  if not added then
+    destination[#destination + 1] = { kind = kind, npc_id = npc_id, npc_name = name, provenance = "QuestieDB" }
+  end
+end
+
+function Adapter:read_recipe_source_providers(formula_item_id)
+  if type(formula_item_id) ~= "number" or formula_item_id <= 0 then return { status = "invalid", external_sources = {} } end
+  if type(self.environment.get_questie_db) ~= "function" then return { status = "unavailable", external_sources = {} } end
+  local ok, questie = pcall(self.environment.get_questie_db)
+  local item_api = ok and questie and questie.Item
+  local npc_api = ok and questie and questie.Npc
+  if type(item_api) ~= "table" or type(npc_api) ~= "table" then return { status = "unavailable", external_sources = {} } end
+
+  local result = { status = "ok", external_sources = {} }
+  local vendors = safe_call(item_api, "vendors", formula_item_id)
+  if type(vendors) == "table" then
+    for _, npc_id in ipairs(vendors) do append_questie_npc_sources(result.external_sources, "vendor", npc_id, npc_api) end
+  end
+  local drops = safe_call(item_api, "npcDrops", formula_item_id)
+  if type(drops) == "table" then
+    for _, npc_id in ipairs(drops) do append_questie_npc_sources(result.external_sources, "drop", npc_id, npc_api) end
+  end
+  return result
+end
+
+function Adapter:open_map_waypoint(source)
+  if type(source) ~= "table" or type(source.map_id) ~= "number" or type(source.x) ~= "number" or type(source.y) ~= "number" then
+    return { status = "invalid" }
+  end
+  local map, point = self.environment.c_map, self.environment.ui_map_point
+  if type(map) ~= "table" or type(point) ~= "table" or type(map.SetUserWaypoint) ~= "function"
+    or type(map.OpenWorldMap) ~= "function" or type(point.CreateFromCoordinates) ~= "function" then
+    return { status = "unavailable" }
+  end
+  local point_ok, waypoint = pcall(point.CreateFromCoordinates, source.map_id, source.x / 100, source.y / 100)
+  if not point_ok or waypoint == nil then return { status = "incompatible" } end
+  local set_ok = pcall(map.SetUserWaypoint, waypoint)
+  local open_ok = pcall(map.OpenWorldMap, source.map_id)
+  return { status = set_ok and open_ok and "ok" or "incompatible" }
+end
+
 function Adapter:get_current_owner()
   local environment = self.environment
   local owner = {

@@ -105,6 +105,9 @@ function Addon.register_wow_environment(wow)
   local environment = {
     db = get_db(),
     auctionator = wow.Auctionator,
+    get_questie_db = function() return wow.LibQuestieDB end,
+    c_map = wow.C_Map,
+    ui_map_point = wow.UiMapPoint,
     panel = Panel.new({ create_frame = wow.CreateFrame, parent = wow.UIParent }),
     c_item = wow.C_Item,
     get_item_icon = wow.GetItemIcon,

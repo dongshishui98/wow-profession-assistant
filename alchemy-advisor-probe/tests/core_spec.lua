@@ -57,6 +57,51 @@ test("does not resolve acquisition data for learned recipes or absent providers"
   assert_equal(0, #unavailable.sources)
 end)
 
+test("reads optional QuestieDB vendor and drop locations defensively", function()
+  local adapter = Adapter.new({
+    get_questie_db = function()
+      return {
+        Item = {
+          vendors = function(item_id) return item_id == 13476 and { 100 } or nil end,
+          npcDrops = function(item_id) return item_id == 13476 and { 200 } or nil end,
+        },
+        Npc = {
+          name = function(id) return ({ [100] = "配方商人", [200] = "掉落怪" })[id] end,
+          spawns = function(id)
+            if id == 100 then return { [1427] = { { 48.2, 21.9 } } } end
+            if id == 200 then return { [1428] = { { 12.5, 45.6 }, { 13.5, 46.6 } } } end
+          end,
+        },
+      }
+    end,
+  })
+
+  local result = adapter:read_recipe_source_providers(13476)
+
+  assert_equal("ok", result.status)
+  assert_equal(3, #result.external_sources)
+  assert_equal("vendor", result.external_sources[1].kind)
+  assert_equal("QuestieDB", result.external_sources[1].provenance)
+  assert_equal("drop", result.external_sources[2].kind)
+  assert_equal(1428, result.external_sources[3].map_id)
+end)
+
+test("does not fail when QuestieDB is unavailable and opens native map waypoints when present", function()
+  local calls = {}
+  local adapter = Adapter.new({
+    c_map = {
+      SetUserWaypoint = function(point) calls.point = point end,
+      OpenWorldMap = function(map_id) calls.map_id = map_id end,
+    },
+    ui_map_point = { CreateFromCoordinates = function(map_id, x, y) return { map_id = map_id, x = x, y = y } end },
+  })
+
+  assert_equal("unavailable", adapter:read_recipe_source_providers(13476).status)
+  assert_equal("ok", adapter:open_map_waypoint({ map_id = 1427, x = 48.2, y = 21.9 }).status)
+  assert_equal(1427, calls.map_id)
+  assert_equal(482, math.floor(calls.point.x * 1000 + .5))
+end)
+
 test("prefers the modern add-on loaded API", function()
   local modern_calls = {}
   local legacy_calls = {}
