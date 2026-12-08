@@ -2,6 +2,7 @@ package.path = "./alchemy-advisor-probe/?.lua;./alchemy-advisor-probe/tests/?.lu
 
 require("test_runner")
 local Core = require("Core")
+local RecipeSourceService = require("RecipeSourceService")
 local Adapter = require("WowAdapter")
 local Entry = require("WowEntry")
 local Addon = require("Addon")
@@ -19,6 +20,41 @@ test("reports both sources as available when both add-ons are loaded", function(
 
   assert_equal("ok", result.Auctionator.status)
   assert_equal("ok", result.alaTradeSkill.status)
+end)
+
+test("builds and deduplicates unlearned recipe acquisition sources", function()
+  local result = RecipeSourceService.resolve({
+    recipe_id = 9001,
+    learned = false,
+    recipe_item_ids = { 13476 },
+  }, {
+    builtin_sources = {
+      [13476] = {
+        { kind = "vendor", npc_id = 100, npc_name = "配方商人", map_id = 1427, x = 48.2, y = 21.9 },
+      },
+    },
+    external_sources = {
+      { kind = "vendor", npc_id = 100, npc_name = "配方商人", map_id = 1427, x = 48.2, y = 21.9, provenance = "QuestieDB" },
+      { kind = "drop", npc_id = 200, npc_name = "掉落怪", map_id = 1428, x = 12.5, y = 45.6, provenance = "QuestieDB" },
+    },
+  })
+
+  assert_equal(13476, result.formula_item_id)
+  assert_equal(2, #result.sources)
+  assert_equal("vendor", result.sources[1].kind)
+  assert_equal("内置资料", result.sources[1].provenance[1])
+  assert_equal("QuestieDB", result.sources[1].provenance[2])
+  assert_equal("drop", result.sources[2].kind)
+end)
+
+test("does not resolve acquisition data for learned recipes or absent providers", function()
+  local learned = RecipeSourceService.resolve({ recipe_id = 9001, learned = true, recipe_item_ids = { 13476 } }, {})
+  local unavailable = RecipeSourceService.resolve({ recipe_id = 9001, learned = false }, {})
+
+  assert_equal(nil, learned.formula_item_id)
+  assert_equal(0, #learned.sources)
+  assert_equal(nil, unavailable.formula_item_id)
+  assert_equal(0, #unavailable.sources)
 end)
 
 test("prefers the modern add-on loaded API", function()
