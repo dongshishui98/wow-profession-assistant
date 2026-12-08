@@ -56,6 +56,11 @@ function Panel.source_container(panel_frame)
   return panel_frame and panel_frame.detail_container
 end
 
+function Panel.source_group_action_label(expanded, count)
+  if type(count) ~= "number" or count < 2 then return nil end
+  return expanded and "收起" or "展开"
+end
+
 function Panel.format_material_allocation(allocation)
   local result = { title = string.format("%s（需求 %s / 可调度 %s / 缺口 %s）", allocation.name, allocation.required, allocation.available, allocation.missing), rows = {} }
   for _, row in ipairs(allocation.rows or {}) do
@@ -256,7 +261,7 @@ end
 
 function Panel:render_recipe_sources(frame, recipe, detail_height)
   local y, index, action_index = -14 - detail_height - 8, 0, 0
-  local function action(label, anchor_y, handler)
+  local function action(label, anchor_y, handler, right_offset)
     action_index = action_index + 1
     local button = frame.source_actions[action_index]
     if not button then
@@ -264,7 +269,7 @@ function Panel:render_recipe_sources(frame, recipe, detail_height)
       button:SetSize(56, 17)
       frame.source_actions[action_index] = button
     end
-    button:ClearAllPoints(); button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -24, anchor_y + 2)
+    button:ClearAllPoints(); button:SetPoint("TOPRIGHT", frame, "TOPRIGHT", right_offset or -24, anchor_y + 2)
     button:SetText(label); button:SetScript("OnClick", handler); button:Show()
   end
   local groups = {}
@@ -305,19 +310,12 @@ function Panel:render_recipe_sources(frame, recipe, detail_height)
           if self.on_source_location_selected then self.on_source_location_selected(source) end
         end)
       end
-      y = y - 18
-    end
-    if #sources > 1 then
-      index = index + 1
-      local text = frame.source_lines[index]
-      if not text then text = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); text:SetWidth(440); frame.source_lines[index] = text end
-      text:ClearAllPoints(); text:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, y)
-      text:SetText(self.expanded_source_kinds[key] and "收起" or "+" .. (#sources - visible_count) .. "处")
-      text:Show()
-      action(self.expanded_source_kinds[key] and "收起" or "展开", y, function()
-        self.expanded_source_kinds[key] = not self.expanded_source_kinds[key]
-        self:render(self.model)
-      end)
+      if source_index == 1 and #sources > 1 then
+        action(Panel.source_group_action_label(self.expanded_source_kinds[key], #sources), y, function()
+          self.expanded_source_kinds[key] = not self.expanded_source_kinds[key]
+          self:render(self.model)
+        end, -86)
+      end
       y = y - 18
     end
     end

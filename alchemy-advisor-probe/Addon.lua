@@ -106,8 +106,17 @@ function Addon.register_wow_environment(wow)
     db = get_db(),
     auctionator = wow.Auctionator,
     get_questie_db = function() return wow.LibQuestieDB end,
+    get_questie_zone_db = function()
+      local loader = wow.QuestieLoader
+      if type(loader) == "table" and type(loader.ImportModule) == "function" then
+        return loader:ImportModule("ZoneDB")
+      end
+    end,
     c_map = wow.C_Map,
     ui_map_point = wow.UiMapPoint,
+    show_world_map = function()
+      if wow.WorldMapFrame and type(wow.WorldMapFrame.Show) == "function" then wow.WorldMapFrame:Show() end
+    end,
     panel = Panel.new({ create_frame = wow.CreateFrame, parent = wow.UIParent }),
     c_item = wow.C_Item,
     get_item_icon = wow.GetItemIcon,

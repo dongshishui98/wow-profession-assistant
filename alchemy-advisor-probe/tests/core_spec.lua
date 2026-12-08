@@ -101,6 +101,9 @@ test("reads optional QuestieDB vendor and drop locations defensively", function(
         },
       }
     end,
+    get_questie_zone_db = function()
+      return { GetUiMapIdByAreaId = function(_, area_id) return ({ [1427] = 1940, [1428] = 1941 })[area_id] end }
+    end,
   })
 
   local result = adapter:read_recipe_source_providers(13476)
@@ -110,7 +113,7 @@ test("reads optional QuestieDB vendor and drop locations defensively", function(
   assert_equal("vendor", result.external_sources[1].kind)
   assert_equal("QuestieDB", result.external_sources[1].provenance)
   assert_equal("drop", result.external_sources[2].kind)
-  assert_equal(1428, result.external_sources[3].map_id)
+  assert_equal(1941, result.external_sources[3].map_id)
 end)
 
 test("does not fail when QuestieDB is unavailable and opens native map waypoints when present", function()
@@ -121,12 +124,14 @@ test("does not fail when QuestieDB is unavailable and opens native map waypoints
       OpenWorldMap = function(map_id) calls.map_id = map_id end,
     },
     ui_map_point = { CreateFromCoordinates = function(map_id, x, y) return { map_id = map_id, x = x, y = y } end },
+    show_world_map = function() calls.shown = true end,
   })
 
   assert_equal("unavailable", adapter:read_recipe_source_providers(13476).status)
   assert_equal("ok", adapter:open_map_waypoint({ map_id = 1427, x = 48.2, y = 21.9 }).status)
   assert_equal(1427, calls.map_id)
   assert_equal(482, math.floor(calls.point.x * 1000 + .5))
+  assert_equal(true, calls.shown)
 end)
 
 test("prefers the modern add-on loaded API", function()
@@ -1605,6 +1610,11 @@ end)
 test("anchors recipe source content in the right detail container", function()
   local right = {}
   assert_equal(right, Panel.source_container({ detail_container = right }))
+end)
+
+test("keeps the source group collapse action visible after expansion", function()
+  assert_equal("展开", Panel.source_group_action_label(false, 3))
+  assert_equal("收起", Panel.source_group_action_label(true, 3))
 end)
 
 test("does not search Auctionator for an unlearned panel recipe", function()

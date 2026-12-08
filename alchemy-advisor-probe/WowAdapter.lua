@@ -38,20 +38,21 @@ local function safe_call(target, method, ...)
   return ok and value or nil
 end
 
-local function append_questie_npc_sources(destination, kind, npc_id, npc_api)
+local function append_questie_npc_sources(destination, kind, npc_id, npc_api, map_for_area)
   if type(npc_id) ~= "number" or npc_id <= 0 then return end
   local name = safe_call(npc_api, "name", npc_id)
   local spawns = safe_call(npc_api, "spawns", npc_id)
   local added = false
   if type(spawns) == "table" then
-    for map_id, points in pairs(spawns) do
-      if type(map_id) == "number" and type(points) == "table" then
+    for area_id, points in pairs(spawns) do
+      local map_id = type(map_for_area) == "function" and map_for_area(area_id) or nil
+      if type(area_id) == "number" and type(map_id) == "number" and type(points) == "table" then
         for _, point in ipairs(points) do
           local x = type(point) == "table" and (point.x or point[1]) or nil
           local y = type(point) == "table" and (point.y or point[2]) or nil
           if type(x) == "number" and type(y) == "number" then
             destination[#destination + 1] = {
-              kind = kind, npc_id = npc_id, npc_name = name, map_id = map_id, x = x, y = y, provenance = "QuestieDB",
+              kind = kind, npc_id = npc_id, npc_name = name, area_id = area_id, map_id = map_id, x = x, y = y, provenance = "QuestieDB",
             }
             added = true
           end
@@ -62,6 +63,25 @@ local function append_questie_npc_sources(destination, kind, npc_id, npc_api)
   if not added then
     destination[#destination + 1] = { kind = kind, npc_id = npc_id, npc_name = name, provenance = "QuestieDB" }
   end
+end
+
+function Adapter:questie_ui_map_id(area_id, questie)
+  if type(area_id) ~= "number" then return nil end
+  if type(self.environment.get_questie_zone_db) == "function" then
+    local ok, zone_db = pcall(self.environment.get_questie_zone_db)
+    if ok and type(zone_db) == "table" and type(zone_db.GetUiMapIdByAreaId) == "function" then
+      local map_ok, map_id = pcall(zone_db.GetUiMapIdByAreaId, zone_db, area_id)
+      if map_ok and type(map_id) == "number" then return map_id end
+    end
+  end
+  local support = questie and questie.Support
+  local zones = type(support) == "table" and safe_call(support, "Get", "ZoneDB") or nil
+  local private = type(zones) == "table" and zones.private
+  local overrides = type(private) == "table" and private.areaIdToUiMapIdOverride
+  local maps = type(private) == "table" and private.areaIdToUiMapId
+  if type(overrides) == "table" and type(overrides[area_id]) == "number" then return overrides[area_id] end
+  if type(maps) == "table" and type(maps[area_id]) == "number" then return maps[area_id] end
+  return nil
 end
 
 function Adapter:read_recipe_source_providers(formula_item_id)
@@ -75,11 +95,11 @@ function Adapter:read_recipe_source_providers(formula_item_id)
   local result = { status = "ok", external_sources = {} }
   local vendors = safe_call(item_api, "vendors", formula_item_id)
   if type(vendors) == "table" then
-    for _, npc_id in ipairs(vendors) do append_questie_npc_sources(result.external_sources, "vendor", npc_id, npc_api) end
+    for _, npc_id in ipairs(vendors) do append_questie_npc_sources(result.external_sources, "vendor", npc_id, npc_api, function(area_id) return self:questie_ui_map_id(area_id, questie) end) end
   end
   local drops = safe_call(item_api, "npcDrops", formula_item_id)
   if type(drops) == "table" then
-    for _, npc_id in ipairs(drops) do append_questie_npc_sources(result.external_sources, "drop", npc_id, npc_api) end
+    for _, npc_id in ipairs(drops) do append_questie_npc_sources(result.external_sources, "drop", npc_id, npc_api, function(area_id) return self:questie_ui_map_id(area_id, questie) end) end
   end
   return result
 end
@@ -95,6 +115,7 @@ function Adapter:open_map_waypoint(source)
   end
   local point_ok, waypoint = pcall(point.CreateFromCoordinates, source.map_id, source.x / 100, source.y / 100)
   if not point_ok or waypoint == nil then return { status = "incompatible" } end
+  if type(self.environment.show_world_map) == "function" then pcall(self.environment.show_world_map) end
   local set_ok = pcall(map.SetUserWaypoint, waypoint)
   local open_ok = pcall(map.OpenWorldMap, source.map_id)
   return { status = set_ok and open_ok and "ok" or "incompatible" }
