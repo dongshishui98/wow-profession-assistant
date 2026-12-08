@@ -28,7 +28,7 @@ test("defines the taller crafting panel layout", function()
   assert_equal(608, Panel.layout.column_height)
   assert_equal(14, Panel.layout.recipe_row_count)
   assert_equal("FULLSCREEN_DIALOG", Panel.layout.frame_strata)
-  assert_equal(.82, Panel.layout.background_alpha)
+  assert_equal(1, Panel.layout.background_alpha)
 end)
 ```
 
@@ -49,7 +49,7 @@ Panel.layout = {
   column_height = 608,
   recipe_row_count = 14,
   frame_strata = "FULLSCREEN_DIALOG",
-  background_alpha = .82,
+  background_alpha = 1,
 }
 ```
 
@@ -59,7 +59,7 @@ Run: `npx fengari alchemy-advisor-probe/tests/core_spec.lua`
 
 Expected: PASS, including `defines the taller crafting panel layout`.
 
-### Task 2: Apply the layout, stacking, and opacity to the live panel construction
+### Task 2: Apply the layout, stacking, and fully opaque background to the live panel construction
 
 **Files:**
 
@@ -77,7 +77,7 @@ left:SetPoint("TOPLEFT", 14, -82); left:SetSize(490, Panel.layout.column_height)
 right:SetPoint("TOPLEFT", 518, -82); right:SetSize(588, Panel.layout.column_height)
 ```
 
-- [ ] **Step 2: Apply the approved main-background opacity**
+- [ ] **Step 2: Apply the approved fully opaque main background**
 
 Immediately after the existing root `SetBackdrop` call, add:
 
@@ -85,7 +85,7 @@ Immediately after the existing root `SetBackdrop` call, add:
 frame:SetBackdropColor(1, 1, 1, Panel.layout.background_alpha)
 ```
 
-Do not change the left or right frames' border backdrops, row highlight alpha, or text alpha.
+Set `Panel.layout.background_alpha` to `1`. Do not change the left or right frames' border backdrops, row highlight alpha, or text alpha.
 
 - [ ] **Step 3: Increase the generated recipe rows through the shared layout value**
 
@@ -132,4 +132,4 @@ Expected: both SHA-256 values match.
 
 - [ ] **Step 3: Perform the in-game visual check**
 
-Run `/reload`, open the assistant from its existing entry, and confirm the taller panel shows 14 left-side rows while the right material table has more vertical room and its bottom buttons remain usable. With the auction house open, confirm the assistant remains in front of it and its main background is slightly transparent.
+Run `/reload`, open the assistant from its existing entry, and confirm the taller panel shows 14 left-side rows while the right material table has more vertical room and its bottom buttons remain usable. With the auction house open, confirm the assistant remains in front of it and its main background is fully opaque.
