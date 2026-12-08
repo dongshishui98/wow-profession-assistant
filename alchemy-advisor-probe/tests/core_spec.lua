@@ -1602,6 +1602,11 @@ test("formats unlearned recipe source labels and market states", function()
   assert_equal("商人购买：配方商人（1427 48.2, 21.9） [QuestieDB]", source_lines[3].text)
 end)
 
+test("anchors recipe source content in the right detail container", function()
+  local right = {}
+  assert_equal(right, Panel.source_container({ detail_container = right }))
+end)
+
 test("does not search Auctionator for an unlearned panel recipe", function()
   local calls = 0
   local entry = Entry.new({

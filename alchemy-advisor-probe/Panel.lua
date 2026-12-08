@@ -52,6 +52,10 @@ function Panel.new(environment)
   return setmetatable({ environment = environment, craft_count = 1, expanded_source_kinds = {} }, Panel)
 end
 
+function Panel.source_container(panel_frame)
+  return panel_frame and panel_frame.detail_container
+end
+
 function Panel.format_material_allocation(allocation)
   local result = { title = string.format("%s（需求 %s / 可调度 %s / 缺口 %s）", allocation.name, allocation.required, allocation.available, allocation.missing), rows = {} }
   for _, row in ipairs(allocation.rows or {}) do
@@ -196,6 +200,7 @@ function Panel:ensure_frame()
   local right = create("Frame", nil, frame, "BackdropTemplate")
   right:SetPoint("TOPLEFT", 518, -82); right:SetSize(588, 460)
   right:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+  frame.detail_container = right
   local decrease = create("Button", nil, right, "UIPanelButtonTemplate")
   decrease:SetSize(24, 22); decrease:SetPoint("TOPRIGHT", -86, -12); decrease:SetText("-")
   local craftCount = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -213,7 +218,7 @@ function Panel:ensure_frame()
   frame.craft_count = craftCount
   frame.detail = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   frame.detail:SetPoint("TOPLEFT", 16, -14); frame.detail:SetJustifyH("LEFT"); frame.detail:SetWidth(550)
-  frame.source_lines, frame.source_actions = {}, {}
+  right.source_lines, right.source_actions = {}, {}
   local scroll = create("ScrollFrame", nil, right, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 12, Panel.material_scroll_top(0)); scroll:SetPoint("BOTTOMRIGHT", -28, 44)
   local content = create("Frame", nil, scroll)
@@ -429,7 +434,7 @@ function Panel:render(model)
   text = text .. product_location_text(recipe.product_locations)
   if not recipe.learned then text = text .. "\n配方获取：\n" end
   frame.detail:SetText(text)
-  local source_height = self:render_recipe_sources(frame, recipe, frame.detail:GetStringHeight())
+  local source_height = self:render_recipe_sources(Panel.source_container(frame), recipe, frame.detail:GetStringHeight())
   frame.material_scroll:ClearAllPoints()
   frame.material_scroll:SetPoint("TOPLEFT", 12, Panel.material_scroll_top(frame.detail:GetStringHeight() + source_height))
   frame.material_scroll:SetPoint("BOTTOMRIGHT", -28, 44)
