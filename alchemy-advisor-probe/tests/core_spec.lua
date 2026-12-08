@@ -1007,6 +1007,18 @@ test("formats investment row values", function()
   assert_equal("8g 50s 0c", values.third)
 end)
 
+test("formats full timestamps without a label", function()
+  local saved_date = _G.date
+  _G.date = function(format, value)
+    assert_equal("%Y-%m-%d %H:%M:%S", format)
+    assert_equal(1796712020, value)
+    return "2026-12-08 14:40:20"
+  end
+  assert_equal("2026-12-08 14:40:20", Panel.format_timestamp(1796712020))
+  assert_equal("—", Panel.format_timestamp(nil))
+  _G.date = saved_date
+end)
+
 test("places material tables below the measured recipe summary", function()
   assert_equal(-164, Panel.material_scroll_top(140))
   assert_equal(-224, Panel.material_scroll_top(200))

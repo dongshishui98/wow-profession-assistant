@@ -22,6 +22,11 @@ local function plain_money(value)
   return sign .. string.format("%dg %ds %dc", math.floor(value / 10000), math.floor(value / 100) % 100, value % 100)
 end
 
+function Panel.format_timestamp(value)
+  if type(value) ~= "number" then return "—" end
+  return date("%Y-%m-%d %H:%M:%S", value)
+end
+
 local function market_value(recipe, key)
   if not recipe.market or not recipe.market.complete or recipe.market[key] == nil then return "--" end
   return money(recipe.market[key])
@@ -134,10 +139,13 @@ function Panel:ensure_frame()
   local investment_unit = left:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   investment_unit:SetPoint("LEFT", investment, "RIGHT", 5, 0); investment_unit:SetText("金")
   frame.investment = investment
+  local price_timestamp = left:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  price_timestamp:SetPoint("TOPLEFT", 12, -55); price_timestamp:SetTextColor(.5, .5, .5)
+  frame.price_timestamp = price_timestamp
   frame.recipe_rows = {}
   for index = 1, 10 do
     local row = create("Button", nil, left, "BackdropTemplate")
-    row:SetSize(460, 34); row:SetPoint("TOPLEFT", 12, -68 - (index - 1) * 37)
+    row:SetSize(460, 34); row:SetPoint("TOPLEFT", 12, -78 - (index - 1) * 37)
     row:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
     row:SetBackdropColor(0, 0, 0, 0)
     row.icon = row:CreateTexture(nil, "ARTWORK")
@@ -231,12 +239,15 @@ function Panel:render_material_allocations(frame, materials)
         row[column] = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row[column]:SetJustifyH(column == 1 and "LEFT" or "RIGHT")
       end
+      row.timestamp = content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      row.timestamp:SetJustifyH("LEFT")
+      row.timestamp:SetTextColor(.5, .5, .5)
       frame.material_lines[line_index] = row
     end
     for _, text in ipairs(row) do text:Show() end
     return row
   end
-  local function place(row, values, color)
+  local function place(row, values, color, height, captured_at)
     local offsets, widths = { 0, 242, 308, 374, 440 }, { 232, 58, 58, 58, 72 }
     for column = 1, 5 do
       local text = row[column]
@@ -244,19 +255,25 @@ function Panel:render_material_allocations(frame, materials)
       text:SetWidth(widths[column]); text:SetText(values[column] or "")
       if color then text:SetTextColor(color[1], color[2], color[3]) else text:SetTextColor(1, 1, 1) end
     end
-    y = y - 18
+    row.timestamp:Hide()
+    if height and height > 18 then
+      row.timestamp:ClearAllPoints(); row.timestamp:SetPoint("TOPLEFT", content, "TOPLEFT", 0, y - 13)
+      row.timestamp:SetWidth(232); row.timestamp:SetText(Panel.format_timestamp(captured_at)); row.timestamp:Show()
+    end
+    y = y - (height or 18)
   end
   for _, material in ipairs(materials or {}) do
     local allocation = Panel.format_material_allocation(material.allocation or material)
     place(line(), { allocation.title, "", "", "", "" }, { 1, .82, .1 })
     place(line(), { "角色", "背包", "银行", "邮件", "小计" }, { .65, .65, .65 })
     for _, row in ipairs(allocation.rows) do
-      place(line(), { row.owner_label, row.bags, row.bank, row.mail, row.subtotal })
+      place(line(), { row.owner_label, row.bags, row.bank, row.mail, row.subtotal }, nil, 30, row.captured_at)
     end
     y = y - 6
   end
   for index = line_index + 1, #frame.material_lines do
     for _, text in ipairs(frame.material_lines[index]) do text:Hide() end
+    frame.material_lines[index].timestamp:Hide()
   end
   content:SetHeight(math.max(1, -y + 8))
 end
@@ -275,6 +292,7 @@ function Panel:render(model)
   local sort_labels = { profit_rate = "按利润率 ▼", after_tax_profit = "按税后利润 ▼", investment_profit = "按投入净利 ▼" }
   frame.sort:SetText(sort_labels[model.sort_mode] or sort_labels.profit_rate)
   frame.investment:SetText(string.format("%.2f", (model.investment_copper or 0) / 10000):gsub("%.00$", ""))
+  frame.price_timestamp:SetText(Panel.format_timestamp(model.price_read_at))
   if model.sort_mode == "investment_profit" then
     frame.columns:SetText("预算可制    税后利润    投入净利")
   else
