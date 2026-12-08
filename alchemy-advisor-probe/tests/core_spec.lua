@@ -1354,6 +1354,29 @@ test("keeps panel price read time and latest character inventory capture time", 
   assert_equal(1796400010, model.recipes[1].material_list[1].allocation.rows[1].captured_at)
 end)
 
+test("builds a full product allocation for every account character", function()
+  local model = Core.build_crafting_panel_model({
+    catalog = { status = "ok", recipes = {
+      { recipe_id = 9002, name = "制成品测试", product_name = "制成品测试", product_item_id = 250946,
+        output_count = 1, materials = { { item_id = 3819, name = "冬刺草", quantity = 1 } } },
+    } },
+    learned_recipe_ids = { [9002] = true },
+    prices = { [250946] = { status = "ok", unit_price_copper = 100 }, [3819] = { status = "ok", unit_price_copper = 10 } },
+    pool = { status = "ok", items = { [250946] = { quantity = 3 } }, characters = {
+      { owner_id = "main", owner_label = "主号", sources = { bags = { captured_at = 10, items = { [250946] = { quantity = 1 } } }, character_bank = { items = { [250946] = { quantity = 2 } } }, mail = { items = {} } } },
+      { owner_id = "alt", owner_label = "小号", sources = { bags = { captured_at = 20, items = {} }, character_bank = { items = {} }, mail = { items = {} } } },
+    } },
+    craft_count = 1,
+  })
+  local allocation = model.recipes[1].product_allocation
+  assert_equal("制成品测试", allocation.name)
+  assert_equal(3, allocation.available)
+  assert_equal(2, #allocation.rows)
+  assert_equal(1, allocation.rows[1].bags)
+  assert_equal(2, allocation.rows[1].bank)
+  assert_equal(0, allocation.rows[2].subtotal)
+end)
+
 test("keeps market cost independent from account inventory", function()
   local model = Core.build_crafting_panel_model({
     prices = {

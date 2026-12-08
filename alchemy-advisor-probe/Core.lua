@@ -438,6 +438,14 @@ function Core.build_material_allocation(pool, material)
   return result
 end
 
+function Core.build_product_allocation(pool, item_id, name)
+  local pooled = pool and pool.items and pool.items[item_id] or {}
+  return Core.build_material_allocation(pool or { characters = {} }, {
+    item_id = item_id, name = name or "未知制成品", required = 0,
+    available = pooled.quantity or 0, missing = 0,
+  })
+end
+
 function Core.build_product_location_hints(pool, item_id, current_owner_id)
   local item = pool and pool.items and pool.items[item_id]
   local hints = {}
@@ -540,6 +548,7 @@ function Core.build_crafting_panel_model(input)
         product_name = source.product_name, craft_count = craft_count, learned = learned,
         can_search_auction_house = learned or input.catalog == nil,
         materials = gap.materials, material_list = material_list, market = market, investment = investment,
+        product_allocation = Core.build_product_allocation(input.pool, source.product_item_id, source.product_name or source.name),
         product_locations = Core.build_product_location_hints(input.pool, source.product_item_id, input.current_owner_id),
       }
     end
