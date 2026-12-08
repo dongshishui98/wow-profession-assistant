@@ -96,7 +96,10 @@ function Panel.format_recipe_source_lines(recipe_sources)
   local labels = { vendor = "商人购买", drop = "掉落", container = "容器/板条箱图纸", quest_reward = "任务奖励", trainer = "训练师" }
   for _, source in ipairs(recipe_sources.sources or {}) do
     local location = source.npc_name or "未知来源"
-    if source.map_id and source.x and source.y then location = location .. string.format("（%s %.1f, %.1f）", source.map_id, source.x, source.y) end
+    if source.map_id and source.x and source.y then
+      local map_label = source.map_name or tostring(source.map_id or "未知地图")
+      location = location .. string.format("（%s %.1f, %.1f）", map_label, source.x, source.y)
+    end
     local provenance = type(source.provenance) == "table" and table.concat(source.provenance, " + ") or ""
     lines[#lines + 1] = { text = (labels[source.kind] or source.kind) .. "：" .. location .. (provenance ~= "" and " [" .. provenance .. "]" or ""), source = source }
   end
@@ -301,7 +304,10 @@ function Panel:render_recipe_sources(frame, recipe, detail_height)
       text:ClearAllPoints(); text:SetPoint("TOPLEFT", frame, "TOPLEFT", 16, y)
       local labels = { vendor = "商人购买", drop = "掉落", container = "容器/板条箱图纸", quest_reward = "任务奖励", trainer = "训练师" }
       local location = source.npc_name or "未知来源"
-      if source.map_id and source.x and source.y then location = location .. string.format("（%s %.1f, %.1f）", source.map_id, source.x, source.y) end
+      if source.map_id and source.x and source.y then
+        local map_label = source.map_name or tostring(source.map_id or "未知地图")
+        location = location .. string.format("（%s %.1f, %.1f）", map_label, source.x, source.y)
+      end
       local provenance = type(source.provenance) == "table" and table.concat(source.provenance, " + ") or ""
       text:SetText((labels[source.kind] or source.kind) .. "：" .. location .. (provenance ~= "" and " [" .. provenance .. "]" or ""))
       text:SetWidth(440); text:Show()

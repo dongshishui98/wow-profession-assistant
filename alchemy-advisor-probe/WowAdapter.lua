@@ -38,7 +38,7 @@ local function safe_call(target, method, ...)
   return ok and value or nil
 end
 
-local function append_questie_npc_sources(destination, kind, npc_id, npc_api, map_for_area)
+local function append_questie_npc_sources(destination, kind, npc_id, npc_api, map_for_area, map_name_for_id)
   if type(npc_id) ~= "number" or npc_id <= 0 then return end
   local name = safe_call(npc_api, "name", npc_id)
   local spawns = safe_call(npc_api, "spawns", npc_id)
@@ -47,12 +47,13 @@ local function append_questie_npc_sources(destination, kind, npc_id, npc_api, ma
     for area_id, points in pairs(spawns) do
       local map_id = type(map_for_area) == "function" and map_for_area(area_id) or nil
       if type(area_id) == "number" and type(map_id) == "number" and type(points) == "table" then
+        local map_name = type(map_name_for_id) == "function" and map_name_for_id(map_id) or nil
         for _, point in ipairs(points) do
           local x = type(point) == "table" and (point.x or point[1]) or nil
           local y = type(point) == "table" and (point.y or point[2]) or nil
           if type(x) == "number" and type(y) == "number" then
             destination[#destination + 1] = {
-              kind = kind, npc_id = npc_id, npc_name = name, area_id = area_id, map_id = map_id, x = x, y = y, provenance = "QuestieDB",
+              kind = kind, npc_id = npc_id, npc_name = name, area_id = area_id, map_id = map_id, map_name = map_name, x = x, y = y, provenance = "QuestieDB",
             }
             added = true
           end
@@ -84,6 +85,13 @@ function Adapter:questie_ui_map_id(area_id, questie)
   return nil
 end
 
+function Adapter:read_map_name(map_id)
+  local map = self.environment.c_map
+  if type(map) ~= "table" or type(map.GetMapInfo) ~= "function" then return nil end
+  local ok, info = pcall(map.GetMapInfo, map_id)
+  return ok and type(info) == "table" and type(info.name) == "string" and info.name or nil
+end
+
 function Adapter:read_recipe_source_providers(formula_item_id)
   if type(formula_item_id) ~= "number" or formula_item_id <= 0 then return { status = "invalid", external_sources = {} } end
   if type(self.environment.get_questie_db) ~= "function" then return { status = "unavailable", external_sources = {} } end
@@ -95,11 +103,11 @@ function Adapter:read_recipe_source_providers(formula_item_id)
   local result = { status = "ok", external_sources = {} }
   local vendors = safe_call(item_api, "vendors", formula_item_id)
   if type(vendors) == "table" then
-    for _, npc_id in ipairs(vendors) do append_questie_npc_sources(result.external_sources, "vendor", npc_id, npc_api, function(area_id) return self:questie_ui_map_id(area_id, questie) end) end
+    for _, npc_id in ipairs(vendors) do append_questie_npc_sources(result.external_sources, "vendor", npc_id, npc_api, function(area_id) return self:questie_ui_map_id(area_id, questie) end, function(map_id) return self:read_map_name(map_id) end) end
   end
   local drops = safe_call(item_api, "npcDrops", formula_item_id)
   if type(drops) == "table" then
-    for _, npc_id in ipairs(drops) do append_questie_npc_sources(result.external_sources, "drop", npc_id, npc_api, function(area_id) return self:questie_ui_map_id(area_id, questie) end) end
+    for _, npc_id in ipairs(drops) do append_questie_npc_sources(result.external_sources, "drop", npc_id, npc_api, function(area_id) return self:questie_ui_map_id(area_id, questie) end, function(map_id) return self:read_map_name(map_id) end) end
   end
   return result
 end

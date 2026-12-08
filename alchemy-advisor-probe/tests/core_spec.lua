@@ -104,6 +104,9 @@ test("reads optional QuestieDB vendor and drop locations defensively", function(
     get_questie_zone_db = function()
       return { GetUiMapIdByAreaId = function(_, area_id) return ({ [1427] = 1940, [1428] = 1941 })[area_id] end }
     end,
+    c_map = {
+      GetMapInfo = function(map_id) return map_id == 1941 and { name = "泰达希尔" } or nil end,
+    },
   })
 
   local result = adapter:read_recipe_source_providers(13476)
@@ -114,6 +117,7 @@ test("reads optional QuestieDB vendor and drop locations defensively", function(
   assert_equal("QuestieDB", result.external_sources[1].provenance)
   assert_equal("drop", result.external_sources[2].kind)
   assert_equal(1941, result.external_sources[3].map_id)
+  assert_equal("泰达希尔", result.external_sources[3].map_name)
 end)
 
 test("does not fail when QuestieDB is unavailable and opens native map waypoints when present", function()
@@ -1599,12 +1603,12 @@ test("formats unlearned recipe source labels and market states", function()
   local source_lines = Panel.format_recipe_source_lines({
     formula_item_id = 13476,
     market = { state = "needs_scan" },
-    sources = { { kind = "vendor", npc_name = "配方商人", map_id = 1427, x = 48.2, y = 21.9, provenance = { "QuestieDB" } } },
+    sources = { { kind = "vendor", npc_name = "配方商人", map_id = 1447, map_name = "泰达希尔", x = 48.2, y = 21.9, provenance = { "QuestieDB" } } },
   })
 
   assert_equal("图纸 #13476", source_lines[1].text)
   assert_equal("拍卖行：待确认（请先完整扫描拍卖行）", source_lines[2].text)
-  assert_equal("商人购买：配方商人（1427 48.2, 21.9） [QuestieDB]", source_lines[3].text)
+  assert_equal("商人购买：配方商人（泰达希尔 48.2, 21.9） [QuestieDB]", source_lines[3].text)
 end)
 
 test("anchors recipe source content in the right detail container", function()
