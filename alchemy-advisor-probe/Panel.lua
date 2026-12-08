@@ -42,22 +42,6 @@ local function market_value(recipe, key)
   return money(recipe.market[key])
 end
 
-local function product_location_text(hints)
-  if not hints or #hints == 0 then return "\n制成品库存：|cffaaaaaa当前账号未记录该制成品库存|r\n" end
-  local labels = {
-    direct = "|cff55ee91本角色背包：可直接使用|r",
-    retrieve = "|cffffff55本角色银行：请去银行取出|r",
-    transfer = "|cff55bbff其他角色背包：请调取|r",
-    withdraw_transfer = "|cffffaa33其他角色银行：先取银行再寄送|r",
-    mail = "|cff99bbcc邮件在途|r",
-  }
-  local lines = { "\n制成品库存：" }
-  for _, hint in ipairs(hints) do
-    lines[#lines + 1] = string.format("%s × %d  %s", hint.owner_label or "未知角色", hint.quantity or 0, labels[hint.status] or "")
-  end
-  return table.concat(lines, "\n") .. "\n"
-end
-
 function Panel.new(environment)
   return setmetatable({ environment = environment, craft_count = 1, expanded_source_kinds = {} }, Panel)
 end
@@ -82,6 +66,15 @@ function Panel.format_material_allocation(allocation)
     }
   end
   return result
+end
+
+function Panel.format_product_allocation(allocation)
+  allocation = allocation or { name = "未知制成品", available = 0, rows = {} }
+  return {
+    heading = "制成品与库存（直接购入参考）",
+    title = string.format("%s（可调度 %s）", allocation.name or "未知制成品", allocation.available or 0),
+    rows = Panel.format_material_allocation(allocation).rows,
+  }
 end
 
 function Panel.format_recipe_row(recipe, sort_mode)
@@ -284,6 +277,11 @@ function Panel:selected_recipe()
 end
 
 function Panel:render_recipe_sources(frame, recipe, detail_height)
+  if recipe.learned then
+    for _, text in ipairs(frame.source_lines or {}) do text:Hide() end
+    for _, button in ipairs(frame.source_actions or {}) do button:Hide() end
+    return 0
+  end
   local y, index, action_index = -14 - detail_height - 8, 0, 0
   local function action(label, anchor_y, handler, right_offset)
     action_index = action_index + 1
@@ -352,7 +350,7 @@ function Panel:render_recipe_sources(frame, recipe, detail_height)
   return -y - 14
 end
 
-function Panel:render_material_allocations(frame, materials)
+function Panel:render_material_allocations(frame, materials, product_allocation)
   local content = frame.material_content
   if not content then return end
   local line_index, y = 0, -4
@@ -373,12 +371,16 @@ function Panel:render_material_allocations(frame, materials)
     for _, text in ipairs(row) do text:Show() end
     return row
   end
-  local function place(row, values, color, height, captured_at)
+  local function place(row, values, color, height, captured_at, full_width)
     local offsets, widths = { 0, 242, 308, 374, 440 }, { 232, 58, 58, 58, 72 }
     for column = 1, 5 do
       local text = row[column]
       text:ClearAllPoints(); text:SetPoint("TOPLEFT", content, "TOPLEFT", offsets[column], y)
-      text:SetWidth(widths[column]); text:SetText(values[column] or "")
+      if full_width and column == 1 then
+        text:SetWidth(520); text:SetText(values[1] or "")
+      else
+        text:SetWidth(widths[column]); text:SetText(full_width and "" or values[column] or "")
+      end
       if color then text:SetTextColor(color[1], color[2], color[3]) else text:SetTextColor(1, 1, 1) end
     end
     row.timestamp:Hide()
@@ -388,15 +390,20 @@ function Panel:render_material_allocations(frame, materials)
     end
     y = y - (height or 18)
   end
-  for _, material in ipairs(materials or {}) do
-    local allocation = Panel.format_material_allocation(material.allocation or material)
-    place(line(), { allocation.title, "", "", "", "" }, { 1, .82, .1 })
+  local function render_rows(allocation, colors)
+    place(line(), { allocation.title }, colors.title, 18, nil, true)
     place(line(), { "角色", "背包", "银行", "邮件", "小计" }, { .65, .65, .65 })
     for _, row in ipairs(allocation.rows) do
       place(line(), { row.owner_label, row.bags, row.bank, row.mail, row.subtotal }, nil, 30, row.captured_at)
     end
     y = y - 6
   end
+  for _, material in ipairs(materials or {}) do
+    render_rows(Panel.format_material_allocation(material.allocation or material), { title = { 1, .82, .1 } })
+  end
+  local product = Panel.format_product_allocation(product_allocation)
+  place(line(), { product.heading }, { .35, 1, .55 }, 18, nil, true)
+  render_rows({ title = product.title, rows = product.rows }, { title = { .7, 1, .78 } })
   for index = line_index + 1, #frame.material_lines do
     for _, text in ipairs(frame.material_lines[index]) do text:Hide() end
     frame.material_lines[index].timestamp:Hide()
@@ -455,17 +462,16 @@ function Panel:render(model)
   frame.craft_count:SetText(tostring(recipe.craft_count))
   local text = recipe.name .. "\n计划制作：" .. recipe.craft_count .. "\n"
   if recipe.market.complete then
-    text = text .. "税后售价：" .. money(recipe.market.after_tax) .. "\n材料成本：" .. money(recipe.market.cost) .. "\n税后利润：" .. money(recipe.market.profit) .. "\n利润率：" .. string.format("%.2f%%", recipe.market.profit_rate or 0) .. "\n\n"
-  else text = text .. "价格数据不完整\n\n" end
-  text = text .. product_location_text(recipe.product_locations)
-  if not recipe.learned then text = text .. "\n配方获取：\n" end
+    text = text .. "税后售价：" .. money(recipe.market.after_tax) .. "\n材料成本：" .. money(recipe.market.cost) .. "\n税后利润：" .. money(recipe.market.profit) .. "\n利润率：" .. string.format("%.2f%%", recipe.market.profit_rate or 0) .. "\n"
+  else text = text .. "价格数据不完整\n" end
+  text = text .. (recipe.learned and "已学配方" or "配方获取：")
   frame.detail:SetText(text)
   local source_height = self:render_recipe_sources(Panel.source_container(frame), recipe, frame.detail:GetStringHeight())
   frame.material_scroll:ClearAllPoints()
   frame.material_scroll:SetPoint("TOPLEFT", 12, Panel.material_scroll_top(frame.detail:GetStringHeight() + source_height))
   frame.material_scroll:SetPoint("BOTTOMRIGHT", -28, 44)
   frame.material_scroll:Show()
-  self:render_material_allocations(frame, recipe.material_list)
+  self:render_material_allocations(frame, recipe.material_list, recipe.product_allocation)
   frame.search:SetEnabled(recipe.can_search_auction_house == true)
   frame.search:SetText(recipe.can_search_auction_house == true and "搜索拍卖行" or "尚未学会")
 end

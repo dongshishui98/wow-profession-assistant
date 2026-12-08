@@ -1647,6 +1647,18 @@ test("filters a crafting catalog by learned recipes", function()
   assert_equal(13476, all.recipes[2].recipe_item_ids[1])
 end)
 
+test("formats product inventory separately from material requirements", function()
+  local product = Panel.format_product_allocation({
+    name = "次级牧师药剂", available = 3,
+    rows = { { owner_label = "主号", bags = 1, bank = 2, mail = 0, subtotal = 3, captured_at = 10 } },
+  })
+  assert_equal("制成品与库存（直接购入参考）", product.heading)
+  assert_equal("次级牧师药剂（可调度 3）", product.title)
+  assert_equal("主号", product.rows[1].owner_label)
+  local material = Panel.format_material_allocation({ name = "梦叶草", required = 30, available = 5, missing = 25, rows = {} })
+  assert_equal("梦叶草（需求 30 / 可调度 5 / 缺口 25）", material.title)
+end)
+
 test("formats unlearned recipe source labels and market states", function()
   local source_lines = Panel.format_recipe_source_lines({
     formula_item_id = 13476,
