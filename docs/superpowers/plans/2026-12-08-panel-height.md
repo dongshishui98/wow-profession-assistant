@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Increase the crafting panel height, expand both columns, show four additional recipe rows, and keep the panel above the auction house with a slightly transparent background.
+**Goal:** Increase the crafting panel height, expand both columns, show four additional recipe rows, keep the panel above the auction house, and use a truly opaque main background.
 
-**Architecture:** Keep the panel dimensions, frame strata, and background alpha in one `Panel.layout` table in `Panel.lua`. `ensure_frame` consumes those values for the root frame, both columns, the recipe-row loop, and the root backdrop; this keeps the enlarged window and stacking behavior explicit and unit-testable.
+**Architecture:** Keep the panel dimensions, frame strata, background alpha, and opaque backdrop texture in one `Panel.layout` table in `Panel.lua`. `ensure_frame` consumes those values for the root frame, both columns, the recipe-row loop, and the root backdrop; this avoids the transparent pixels embedded in the former dialog background texture.
 
 **Tech Stack:** Lua, WoW Frame API, Fengari test runner.
 
@@ -29,6 +29,7 @@ test("defines the taller crafting panel layout", function()
   assert_equal(14, Panel.layout.recipe_row_count)
   assert_equal("FULLSCREEN_DIALOG", Panel.layout.frame_strata)
   assert_equal(1, Panel.layout.background_alpha)
+  assert_equal("Interface\\Buttons\\WHITE8X8", Panel.layout.background_texture)
 end)
 ```
 
@@ -50,6 +51,7 @@ Panel.layout = {
   recipe_row_count = 14,
   frame_strata = "FULLSCREEN_DIALOG",
   background_alpha = 1,
+  background_texture = "Interface\\Buttons\\WHITE8X8",
 }
 ```
 
@@ -59,7 +61,7 @@ Run: `npx fengari alchemy-advisor-probe/tests/core_spec.lua`
 
 Expected: PASS, including `defines the taller crafting panel layout`.
 
-### Task 2: Apply the layout, stacking, and fully opaque background to the live panel construction
+### Task 2: Apply the layout, stacking, and solid background to the live panel construction
 
 **Files:**
 
@@ -77,15 +79,16 @@ left:SetPoint("TOPLEFT", 14, -82); left:SetSize(490, Panel.layout.column_height)
 right:SetPoint("TOPLEFT", 518, -82); right:SetSize(588, Panel.layout.column_height)
 ```
 
-- [ ] **Step 2: Apply the approved fully opaque main background**
+- [ ] **Step 2: Replace the translucent dialog texture with the approved solid main background**
 
-Immediately after the existing root `SetBackdrop` call, add:
+Replace the root backdrop declaration and retain its color call:
 
 ```lua
-frame:SetBackdropColor(1, 1, 1, Panel.layout.background_alpha)
+frame:SetBackdrop({ bgFile = Panel.layout.background_texture, edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 16 })
+frame:SetBackdropColor(.06, .04, .02, Panel.layout.background_alpha)
 ```
 
-Set `Panel.layout.background_alpha` to `1`. Do not change the left or right frames' border backdrops, row highlight alpha, or text alpha.
+Do not change the left or right frames' border backdrops, row highlight alpha, or text alpha.
 
 - [ ] **Step 3: Increase the generated recipe rows through the shared layout value**
 
@@ -132,4 +135,4 @@ Expected: both SHA-256 values match.
 
 - [ ] **Step 3: Perform the in-game visual check**
 
-Run `/reload`, open the assistant from its existing entry, and confirm the taller panel shows 14 left-side rows while the right material table has more vertical room and its bottom buttons remain usable. With the auction house open, confirm the assistant remains in front of it and its main background is fully opaque.
+Run `/reload`, open the assistant from its existing entry, and confirm the taller panel shows 14 left-side rows while the right material table has more vertical room and its bottom buttons remain usable. With the auction house open, confirm the assistant remains in front of it and its dark main background does not reveal the game world behind it.
