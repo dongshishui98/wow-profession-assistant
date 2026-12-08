@@ -318,7 +318,7 @@ function Adapter:read_auctionator_prices(item_ids)
   return results
 end
 
-function Adapter:open_temporary_shopping_list(materials)
+function Adapter:open_temporary_shopping_list(materials, product_name)
   if type(self.environment.is_auction_house_open) ~= "function"
     or self.environment.is_auction_house_open() ~= true then
     return { status = "auction_house_closed" }
@@ -328,12 +328,18 @@ function Adapter:open_temporary_shopping_list(materials)
   if type(api) ~= "table" or type(api.MultiSearchAdvanced) ~= "function" then
     return { status = "unavailable" }
   end
-  local terms = {}
+  local quantities = {}
+  local function add(name, quantity)
+    if type(name) ~= "string" or name == "" or type(quantity) ~= "number" or quantity <= 0 then return end
+    quantities[name] = (quantities[name] or 0) + quantity
+  end
   for _, material in ipairs(materials or {}) do
-    if type(material.name) == "string" and material.name ~= ""
-      and type(material.missing) == "number" and material.missing > 0 then
-      terms[#terms + 1] = { searchString = material.name, isExact = true, quantity = material.missing }
-    end
+    add(material.name, material.missing)
+  end
+  add(product_name, 1)
+  local terms = {}
+  for name, quantity in pairs(quantities) do
+    terms[#terms + 1] = { searchString = name, isExact = true, quantity = quantity }
   end
   if #terms == 0 then return { status = "nothing_to_buy" } end
   table.sort(terms, function(left, right) return left.searchString < right.searchString end)

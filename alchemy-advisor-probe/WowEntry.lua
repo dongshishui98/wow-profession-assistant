@@ -163,7 +163,7 @@ function Entry:search_panel_recipe(recipe)
     if self.panel and type(self.panel.set_status) == "function" then self.panel:set_status(result.status) end
     return result
   end
-  local result = self.adapter:open_temporary_shopping_list(recipe and recipe.material_list)
+  local result = self.adapter:open_temporary_shopping_list(recipe.material_list, recipe.product_name or recipe.name)
   if self.panel and type(self.panel.set_status) == "function" then
     self.panel:set_status(result.status)
   end

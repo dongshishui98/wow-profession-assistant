@@ -1415,27 +1415,39 @@ test("marks the crafting panel recipe market incomplete without all prices", fun
   assert_equal(nil, model.recipes[1].market.profit_rate)
 end)
 
-test("opens an Auctionator temporary shopping list from missing materials", function()
+test("opens an Auctionator temporary shopping list with missing materials and one finished product", function()
   local calls = {}
-  local result = Adapter.new({
+  local adapter = Adapter.new({
     is_auction_house_open = function() return true end,
     auctionator = { API = { v1 = {
       MultiSearchAdvanced = function(caller, terms)
         calls[1], calls[2] = caller, terms
       end,
     } } },
-  }):open_temporary_shopping_list({
+  })
+  local result = adapter:open_temporary_shopping_list({
     { name = "火焰花", missing = 2 },
     { name = "冬刺草", missing = 1 },
     { name = "铅瓶", missing = 0 },
-  })
+  }, "次级牧师药剂")
 
   assert_equal("ok", result.status)
   assert_equal("AlchemyAdvisor", calls[1])
-  assert_equal("冬刺草", calls[2][1].searchString)
-  assert_equal(1, calls[2][1].quantity)
-  assert_equal(true, calls[2][1].isExact)
-  assert_equal("火焰花", calls[2][2].searchString)
+  assert_equal(3, result.term_count)
+  local quantities = {}
+  for _, term in ipairs(calls[2]) do quantities[term.searchString] = term.quantity; assert_equal(true, term.isExact) end
+  assert_equal(1, quantities["冬刺草"])
+  assert_equal(2, quantities["火焰花"])
+  assert_equal(1, quantities["次级牧师药剂"])
+
+  local product_only = adapter:open_temporary_shopping_list({ { name = "冬刺草", missing = 0 } }, "次级牧师药剂")
+  assert_equal("ok", product_only.status)
+  assert_equal(1, product_only.term_count)
+
+  local merged = adapter:open_temporary_shopping_list({ { name = "转化：奥金", missing = 2 } }, "转化：奥金")
+  assert_equal("ok", merged.status)
+  assert_equal(1, merged.term_count)
+  assert_equal(3, calls[2][1].quantity)
 end)
 
 test("does not search Auctionator when shopping list prerequisites are unavailable", function()
@@ -1496,6 +1508,7 @@ test("sends the selected panel recipe gaps to Auctionator", function()
     print = function() end,
   })
   local result = entry:search_panel_recipe({
+    name = "修补药水",
     material_list = {
       { name = "冬刺草", missing = 2 },
       { name = "铅瓶", missing = 0 },
@@ -1504,7 +1517,11 @@ test("sends the selected panel recipe gaps to Auctionator", function()
 
   assert_equal("ok", result.status)
   assert_equal("AlchemyAdvisor", calls.caller)
-  assert_equal("冬刺草", calls.terms[1].searchString)
+  assert_equal(2, #calls.terms)
+  local quantities = {}
+  for _, term in ipairs(calls.terms) do quantities[term.searchString] = term.quantity end
+  assert_equal(2, quantities["冬刺草"])
+  assert_equal(1, quantities["修补药水"])
 end)
 
 test("routes a panel full scan request and reports its status", function()
