@@ -1142,6 +1142,15 @@ test("places material tables below the measured recipe summary", function()
   assert_equal(-224, Panel.material_scroll_top(200))
 end)
 
+test("defines the taller stacked crafting panel layout", function()
+  assert_equal(1120, Panel.layout.frame_width)
+  assert_equal(708, Panel.layout.frame_height)
+  assert_equal(608, Panel.layout.column_height)
+  assert_equal(14, Panel.layout.recipe_row_count)
+  assert_equal("FULLSCREEN_DIALOG", Panel.layout.frame_strata)
+  assert_equal(.82, Panel.layout.background_alpha)
+end)
+
 test("reports a linked inventory preview without collecting inventory", function()
   local lines = {}
   local entry = Entry.new({

@@ -1,6 +1,15 @@
 local Panel = {}
 Panel.__index = Panel
 
+Panel.layout = {
+  frame_width = 1120,
+  frame_height = 708,
+  column_height = 608,
+  recipe_row_count = 14,
+  frame_strata = "FULLSCREEN_DIALOG",
+  background_alpha = .82,
+}
+
 function Panel.material_scroll_top(detail_height)
   return -14 - (detail_height or 0) - 10
 end
@@ -111,7 +120,8 @@ function Panel:ensure_frame()
   local create = self.environment.create_frame
   if type(create) ~= "function" then return nil end
   local frame = create("Frame", "AlchemyAdvisorProbePanel", self.environment.parent, "BackdropTemplate")
-  frame:SetSize(1120, 560)
+  frame:SetSize(Panel.layout.frame_width, Panel.layout.frame_height)
+  frame:SetFrameStrata(Panel.layout.frame_strata)
   frame:SetPoint("CENTER")
   frame:SetMovable(true)
   frame:EnableMouse(true)
@@ -119,6 +129,7 @@ function Panel:ensure_frame()
   frame:SetScript("OnDragStart", frame.StartMoving)
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
   frame:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 16 })
+  frame:SetBackdropColor(1, 1, 1, Panel.layout.background_alpha)
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 18, -14)
@@ -136,7 +147,7 @@ function Panel:ensure_frame()
     frame.tabs[index] = tab
   end
   local left = create("Frame", nil, frame, "BackdropTemplate")
-  left:SetPoint("TOPLEFT", 14, -82); left:SetSize(490, 460)
+  left:SetPoint("TOPLEFT", 14, -82); left:SetSize(490, Panel.layout.column_height)
   left:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
   local listTitle = left:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   listTitle:SetPoint("TOPLEFT", 12, -12); listTitle:SetText("配方")
@@ -186,7 +197,7 @@ function Panel:ensure_frame()
   price_timestamp:SetPoint("TOPLEFT", 12, -55); price_timestamp:SetTextColor(.5, .5, .5)
   frame.price_timestamp = price_timestamp
   frame.recipe_rows = {}
-  for index = 1, 10 do
+  for index = 1, Panel.layout.recipe_row_count do
     local row = create("Button", nil, left, "BackdropTemplate")
     row:SetSize(460, 34); row:SetPoint("TOPLEFT", 12, -78 - (index - 1) * 37)
     row:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
@@ -215,7 +226,7 @@ function Panel:ensure_frame()
   end
 
   local right = create("Frame", nil, frame, "BackdropTemplate")
-  right:SetPoint("TOPLEFT", 518, -82); right:SetSize(588, 460)
+  right:SetPoint("TOPLEFT", 518, -82); right:SetSize(588, Panel.layout.column_height)
   right:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
   frame.detail_container = right
   local decrease = create("Button", nil, right, "UIPanelButtonTemplate")
