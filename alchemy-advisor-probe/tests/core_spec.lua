@@ -992,11 +992,12 @@ end)
 test("formats missing allocation sources as dashes", function()
   local lines = Panel.format_material_allocation({
     name = "冬刺草", required = 2, available = 1, missing = 1,
-    rows = { { owner_label = "主号", bags = 1, bank = nil, mail = 0, subtotal = 1 } },
+    rows = { { owner_label = "主号", bags = 1, bank = nil, mail = 0, subtotal = 1, captured_at = 1796695421 } },
   })
 
   assert_equal("--", lines.rows[1].bank)
   assert_equal("0", lines.rows[1].mail)
+  assert_equal(1796695421, lines.rows[1].captured_at)
 end)
 
 test("formats investment row values", function()

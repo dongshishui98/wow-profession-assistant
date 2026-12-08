@@ -58,6 +58,7 @@ function Panel.format_material_allocation(allocation)
     result.rows[#result.rows + 1] = {
       owner_label = row.owner_label, bags = row.bags == nil and "--" or tostring(row.bags),
       bank = row.bank == nil and "--" or tostring(row.bank), mail = row.mail == nil and "--" or tostring(row.mail),
+      captured_at = row.captured_at,
       subtotal = tostring(row.subtotal or 0),
     }
   end
