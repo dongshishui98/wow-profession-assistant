@@ -86,5 +86,18 @@ function Service.resolve(recipe, providers)
   return result
 end
 
+function Service.resolve_market(price, scan)
+  price = type(price) == "table" and price or {}
+  scan = type(scan) == "table" and scan or {}
+  if price.status == "ok" and type(price.unit_price_copper) == "number" and price.unit_price_copper > 0 then
+    return { state = "in_stock", lowest_price = price.unit_price_copper, observed_at = price.observed_at }
+  end
+  if scan.status == "complete" then
+    return { state = "out_of_stock_after_scan", observed_at = scan.completed_at }
+  end
+  if scan.status == "unavailable" then return { state = "unavailable" } end
+  return { state = "needs_scan" }
+end
+
 _G.AlchemyAdvisorProbeRecipeSourceService = Service
 return Service

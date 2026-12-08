@@ -4,7 +4,7 @@ local Adapter = {}
 Adapter.__index = Adapter
 
 function Adapter.new(environment)
-  return setmetatable({ environment = environment }, Adapter)
+  return setmetatable({ environment = environment, full_scan_state = { status = "unavailable" } }, Adapter)
 end
 
 function Adapter:get_db()
@@ -98,6 +98,42 @@ function Adapter:open_map_waypoint(source)
   local set_ok = pcall(map.SetUserWaypoint, waypoint)
   local open_ok = pcall(map.OpenWorldMap, source.map_id)
   return { status = set_ok and open_ok and "ok" or "incompatible" }
+end
+
+function Adapter:watch_auctionator_full_scan()
+  local auctionator = self.environment.auctionator
+  local events = auctionator and auctionator.FullScan and auctionator.FullScan.Events
+  local bus = auctionator and auctionator.EventBus
+  if type(events) ~= "table" or type(bus) ~= "table" or type(bus.Register) ~= "function"
+    or events.ScanStart == nil or events.ScanProgress == nil or events.ScanComplete == nil or events.ScanFailed == nil then
+    self.full_scan_state = { status = "unavailable" }
+    return self.full_scan_state
+  end
+  if self.full_scan_state.status == "watching" or self.full_scan_state.status == "complete" then return self.full_scan_state end
+  local adapter = self
+  local receiver = {
+    ReceiveEvent = function(_, event)
+      if event == events.ScanComplete then
+        local now = adapter.environment.now
+        local completed_at = type(now) == "function" and now() or nil
+        adapter.full_scan_state = { status = "complete", completed_at = completed_at }
+      elseif event == events.ScanStart or event == events.ScanFailed then
+        adapter.full_scan_state = { status = "watching" }
+      end
+    end,
+  }
+  local ok = pcall(bus.Register, bus, receiver, { events.ScanStart, events.ScanProgress, events.ScanComplete, events.ScanFailed })
+  if not ok then
+    self.full_scan_state = { status = "unavailable" }
+    return self.full_scan_state
+  end
+  self.full_scan_receiver = receiver
+  self.full_scan_state = { status = "watching" }
+  return self.full_scan_state
+end
+
+function Adapter:get_auctionator_full_scan_state()
+  return self.full_scan_state or { status = "unavailable" }
 end
 
 function Adapter:get_current_owner()

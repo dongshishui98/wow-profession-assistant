@@ -57,6 +57,33 @@ test("does not resolve acquisition data for learned recipes or absent providers"
   assert_equal(0, #unavailable.sources)
 end)
 
+test("distinguishes formula market states using a completed full scan only", function()
+  assert_equal("in_stock", RecipeSourceService.resolve_market({ status = "ok", unit_price_copper = 123 }, { status = "watching" }).state)
+  assert_equal("needs_scan", RecipeSourceService.resolve_market({ status = "missing" }, { status = "watching" }).state)
+  assert_equal("out_of_stock_after_scan", RecipeSourceService.resolve_market({ status = "missing" }, { status = "complete", completed_at = 99 }).state)
+  assert_equal("unavailable", RecipeSourceService.resolve_market({ status = "unavailable" }, { status = "unavailable" }).state)
+end)
+
+test("records Auctionator full scan completion but not starts or failures", function()
+  local registered
+  local adapter = Adapter.new({
+    auctionator = {
+      FullScan = { Events = { ScanStart = "start", ScanProgress = "progress", ScanComplete = "complete", ScanFailed = "failed" } },
+      EventBus = { Register = function(_, receiver) registered = receiver end },
+    },
+    now = function() return 100 end,
+  })
+
+  assert_equal("watching", adapter:watch_auctionator_full_scan().status)
+  registered:ReceiveEvent("start")
+  assert_equal("watching", adapter:get_auctionator_full_scan_state().status)
+  registered:ReceiveEvent("failed")
+  assert_equal("watching", adapter:get_auctionator_full_scan_state().status)
+  registered:ReceiveEvent("complete")
+  assert_equal("complete", adapter:get_auctionator_full_scan_state().status)
+  assert_equal(100, adapter:get_auctionator_full_scan_state().completed_at)
+end)
+
 test("reads optional QuestieDB vendor and drop locations defensively", function()
   local adapter = Adapter.new({
     get_questie_db = function()

@@ -15,6 +15,7 @@ function Entry.new(environment)
     panel_investment_copper = 200000,
     panel_selected_recipe_id = nil,
   }, Entry)
+  entry.adapter:watch_auctionator_full_scan()
   if entry.panel then
     entry.panel.on_search = function(recipe) entry:search_panel_recipe(recipe) end
     entry.panel.on_full_scan_requested = function() entry:request_panel_full_scan() end
