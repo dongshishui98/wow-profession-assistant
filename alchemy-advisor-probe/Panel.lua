@@ -8,6 +8,7 @@ Panel.layout = {
   recipe_row_count = 14,
   frame_strata = "FULLSCREEN_DIALOG",
   background_alpha = 1,
+  background_texture = "Interface\\Buttons\\WHITE8X8",
 }
 
 function Panel.material_scroll_top(detail_height)
@@ -128,8 +129,8 @@ function Panel:ensure_frame()
   frame:RegisterForDrag("LeftButton")
   frame:SetScript("OnDragStart", frame.StartMoving)
   frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-  frame:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 16 })
-  frame:SetBackdropColor(1, 1, 1, Panel.layout.background_alpha)
+  frame:SetBackdrop({ bgFile = Panel.layout.background_texture, edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 16 })
+  frame:SetBackdropColor(.06, .04, .02, Panel.layout.background_alpha)
 
   local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 18, -14)
