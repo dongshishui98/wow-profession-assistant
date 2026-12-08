@@ -269,9 +269,15 @@ function Core.build_inventory_reconciliation_preview(db, syndicator_result, curr
       local snapshot = find_snapshot(owner_entry, source)
       if source == "bags" and current_inventory and current_inventory.status == "ok"
         and current_inventory.snapshot and current_inventory.snapshot.owner_id == owner_id then
-        character.sources[source] = { origin = "realtime", items = current_inventory.snapshot.items or {} }
+        character.sources[source] = {
+          origin = "realtime", captured_at = current_inventory.snapshot.captured_at,
+          items = current_inventory.snapshot.items or {},
+        }
       elseif snapshot then
-        character.sources[source] = { origin = "authoritative", items = snapshot.items or {} }
+        character.sources[source] = {
+          origin = "authoritative", captured_at = snapshot.captured_at,
+          items = snapshot.items or {},
+        }
       elseif cache_character then
         character.sources[source] = {
           origin = "supplemental_cache",
@@ -408,6 +414,12 @@ function Core.build_material_allocation(pool, material)
     available = material.available, missing = material.missing, rows = {},
   }
   for _, character in ipairs(pool.characters or {}) do
+    local captured_at
+    for _, source in pairs(character.sources or {}) do
+      if type(source.captured_at) == "number" and (not captured_at or source.captured_at > captured_at) then
+        captured_at = source.captured_at
+      end
+    end
     local function source_quantity(source)
       local resolved = character.sources and character.sources[source]
       if not resolved or resolved.origin == "missing" then return nil end
@@ -419,6 +431,7 @@ function Core.build_material_allocation(pool, material)
     result.rows[#result.rows + 1] = {
       owner_id = character.owner_id, owner_label = character.owner_label,
       bags = bags, bank = bank, mail = mail,
+      captured_at = captured_at,
       subtotal = (bags or 0) + (bank or 0) + (mail or 0),
     }
   end
@@ -549,6 +562,7 @@ function Core.build_crafting_panel_model(input)
   return {
     status = "ok", professions = Core.PANEL_PROFESSIONS, recipes = recipes,
     filter = filter, selected_recipe_id = selected_recipe_id, sort_mode = sort_mode, investment_copper = investment_copper,
+    price_read_at = input.price_read_at,
   }
 end
 

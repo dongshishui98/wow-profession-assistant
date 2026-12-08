@@ -1189,6 +1189,33 @@ test("builds a repair potion crafting panel model with market data", function()
   assert_equal(true, model.recipes[1].market.complete)
 end)
 
+test("keeps panel price read time and latest character inventory capture time", function()
+  local model = Core.build_crafting_panel_model({
+    catalog = { status = "ok", recipes = {
+      { recipe_id = 9001, name = "时间测试药剂", product_item_id = 250946, output_count = 1,
+        materials = { { item_id = 3819, name = "冬刺草", quantity = 1 } } },
+    } },
+    learned_recipe_ids = { [9001] = true },
+    prices = {
+      [250946] = { status = "ok", unit_price_copper = 10000 },
+      [3819] = { status = "ok", unit_price_copper = 1000 },
+    },
+    pool = {
+      status = "ok", items = {}, characters = {
+        { owner_id = "Player-main", owner_label = "主号", sources = {
+          bags = { origin = "realtime", captured_at = 1796400001, items = {} },
+          character_bank = { origin = "authoritative", captured_at = 1796400010, items = {} },
+          mail = { origin = "supplemental_cache", items = {} },
+        } },
+      },
+    },
+    price_read_at = 1796400020,
+  })
+
+  assert_equal(1796400020, model.price_read_at)
+  assert_equal(1796400010, model.recipes[1].material_list[1].allocation.rows[1].captured_at)
+end)
+
 test("keeps market cost independent from account inventory", function()
   local model = Core.build_crafting_panel_model({
     prices = {

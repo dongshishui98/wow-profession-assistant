@@ -29,6 +29,8 @@ end
 
 function Entry:build_crafting_panel_model()
   local core = _G.AlchemyAdvisorProbeCore or require("Core")
+  local now = self.adapter.environment.now
+  local price_read_at = type(now) == "function" and now() or nil
   local current_inventory = self.adapter:capture_backpack_inventory()
   local preview = core.build_inventory_reconciliation_preview(
     self.adapter:get_db(),
@@ -59,6 +61,7 @@ function Entry:build_crafting_panel_model()
     sort_mode = self.panel_sort_mode,
     investment_copper = self.panel_investment_copper,
     current_owner_id = self.adapter:get_current_owner().owner_id,
+    price_read_at = price_read_at,
   }
   if catalog.status == "ok" then model_input.catalog = catalog end
   local model = core.build_crafting_panel_model(model_input)
