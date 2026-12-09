@@ -123,6 +123,41 @@ function Addon.register_wow_environment(wow)
     panel = Panel.new({ create_frame = wow.CreateFrame, parent = wow.UIParent }),
     c_item = wow.C_Item,
     get_item_icon = wow.GetItemIcon,
+    get_item_info = function(item_id)
+      if type(wow.GetItemInfo) ~= "function" then return nil end
+      local ok, name, _, _, _, _, item_class, item_subclass = pcall(wow.GetItemInfo, item_id)
+      if not ok then return nil end
+      return { name = name, class_name = item_class, subclass_name = item_subclass }
+    end,
+    get_money = function()
+      if type(wow.GetMoney) ~= "function" then return nil end
+      local ok, money = pcall(wow.GetMoney)
+      return ok and money or nil
+    end,
+    get_mail_assets = function()
+      if type(wow.GetInboxNumItems) ~= "function" or type(wow.GetInboxHeaderInfo) ~= "function"
+        or type(wow.GetInboxItem) ~= "function" then
+        return { availability = "unavailable" }
+      end
+      local count_ok, message_count = pcall(wow.GetInboxNumItems)
+      if not count_ok or type(message_count) ~= "number" or message_count < 0 then return nil end
+      local result = { items = {}, cash_copper = 0 }
+      for message_index = 1, message_count do
+        local header_ok, _, _, _, _, money = pcall(wow.GetInboxHeaderInfo, message_index)
+        if not header_ok then return nil end
+        if type(money) == "number" and money >= 0 then result.cash_copper = result.cash_copper + money end
+        for attachment_index = 1, 16 do
+          local item_ok, _, item_id, _, item_count = pcall(wow.GetInboxItem, message_index, attachment_index)
+          if not item_ok then return nil end
+          if item_id == nil then break end
+          result.items[#result.items + 1] = { itemID = item_id, itemCount = item_count }
+        end
+      end
+      return result
+    end,
+    get_auction_listings = function()
+      return { availability = "unavailable", diagnostic = "no_stable_public_listing_api" }
+    end,
     syndicator = wow.Syndicator,
     bank = wow.C_Bank,
     character_bank_type = wow.Enum and wow.Enum.BankType and wow.Enum.BankType.Character,
@@ -201,6 +236,7 @@ function Addon.register_wow_environment(wow)
     events:RegisterEvent("TRADE_SKILL_SHOW")
     events:SetScript("OnEvent", function() Addon.install_entry_points(environment, entry) end)
   end
+  return entry
 end
 
 if type(_G.SlashCmdList) == "table" then

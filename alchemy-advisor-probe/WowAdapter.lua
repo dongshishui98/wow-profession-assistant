@@ -544,7 +544,9 @@ function Adapter:read_account_asset_snapshots()
       if type(slots) ~= "number" or slots < 0 then compatible = false break end
       for slot_id = 1, slots do
         local info = safe_call(container, "GetContainerItemInfo", bag_id, slot_id)
-        if info ~= nil then raw[#raw + 1] = info end
+        if info ~= nil then
+          if asset_item_metadata(environment, info) then raw[#raw + 1] = info else compatible = false end
+        end
       end
     end
     if compatible then current.bags, current.availability.bags = sort_asset_items(environment, raw), "available" else current.availability.bags = "incompatible" end
@@ -574,7 +576,9 @@ function Adapter:read_account_asset_snapshots()
   end
   if type(environment.get_mail_assets) == "function" then
     local mail = safe_call(environment, "get_mail_assets")
-    if type(mail) == "table" then
+    if type(mail) == "table" and mail.availability == "unavailable" then
+      current.availability.mail = "unavailable"
+    elseif type(mail) == "table" then
       local raw = {}
       if append_asset_container_items(environment, raw, mail.items or mail.attachments or {}) then
         current.mail, current.availability.mail = sort_asset_items(environment, raw), "available"
@@ -623,7 +627,9 @@ function Adapter:read_account_asset_snapshots()
 
   if type(environment.get_auction_listings) == "function" then
     local listings = safe_call(environment, "get_auction_listings")
-    if type(listings) == "table" then
+    if type(listings) == "table" and listings.availability == "unavailable" then
+      result.sources.auctions.diagnostic = listings.diagnostic or result.sources.auctions.diagnostic
+    elseif type(listings) == "table" then
       local valid = true
       for _, listing in pairs(listings) do
         local normalized = asset_item_metadata(environment, listing)

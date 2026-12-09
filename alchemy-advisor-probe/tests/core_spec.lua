@@ -824,6 +824,28 @@ test("passes the Auctionator global into the live command environment", function
   assert_equal("|cff33ff99AlchemyAdvisorProbe 冬刺草: ok price=42c age=0d exact=true|r", lines[1])
 end)
 
+test("wires safe live cash and mailbox readers into the WoW environment", function()
+  local entry = Addon.register_wow_environment({
+    SlashCmdList = {}, globals = {}, print = function() end,
+    GetMoney = function() return 123 end,
+    GetInboxNumItems = function() return 1 end,
+    GetInboxHeaderInfo = function() return nil, nil, nil, nil, 45 end,
+    GetInboxItem = function(_, attachment) return attachment == 1 and "冬刺草" or nil, 3819, nil, 2 end,
+    GetItemInfo = function() return "冬刺草", nil, nil, nil, nil, "Trade Goods", "Tradeskill" end,
+  })
+
+  local environment = entry.adapter.environment
+  local mail = environment.get_mail_assets()
+  local item = environment.get_item_info(3819)
+
+  assert_equal(123, environment.get_money())
+  assert_equal(45, mail.cash_copper)
+  assert_equal(3819, mail.items[1].itemID)
+  assert_equal(2, mail.items[1].itemCount)
+  assert_equal("Trade Goods", item.class_name)
+  assert_equal("unavailable", environment.get_auction_listings().availability)
+end)
+
 test("reads Auctionator cached prices through the public v1 API", function()
   local calls = {}
   local adapter = Adapter.new({
@@ -2647,6 +2669,19 @@ test("asset snapshots preserve item ids from keyed cache slots and expose unavai
   assert_equal(3819, result.characters["小号-无限"].bags[1].item_id)
   assert_equal(6, result.characters["小号-无限"].bags[1].quantity)
   assert_equal("unavailable", result.characters["小号-无限"].availability.bank)
+end)
+
+test("marks current bag data incompatible when a populated slot cannot be normalized", function()
+  local result = Adapter.new({
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    backpack_container_ids = { 0 },
+    container = {
+      GetContainerNumSlots = function() return 2 end,
+      GetContainerItemInfo = function(_, slot) return slot == 1 and { itemID = 3819, stackCount = 2 } or { itemID = 4625 } end,
+    },
+  }):read_account_asset_snapshots()
+
+  assert_equal("incompatible", result.characters["Player-main"].availability.bags)
 end)
 
 test("keeps learned snapshots when the alchemy profession is not open", function()
