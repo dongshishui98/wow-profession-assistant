@@ -8,6 +8,37 @@ local Entry = require("WowEntry")
 local Addon = require("Addon")
 local Panel = require("Panel")
 
+test("defines the supported account crafting profession registry", function()
+  local loaded, Registry = pcall(require, "ProfessionRegistry")
+
+  assert_equal(true, loaded)
+  assert_equal("炼金术", Registry.by_key.alchemy.name)
+  assert_equal("锻造", Registry.by_key.blacksmithing.name)
+  assert_equal(true, Registry.by_key.cooking.secondary)
+  assert_equal(true, Registry.by_key.first_aid.secondary)
+  assert_equal(nil, Registry.by_key.mining)
+  assert_equal(nil, Registry.by_key.poison)
+end)
+
+test("stores one latest profession snapshot per GUID and profession", function()
+  local loaded, Service = pcall(require, "ProfessionService")
+
+  assert_equal(true, loaded)
+  local db = {}
+  Service.store_snapshot(db, {
+    owner_id = "Player-a", owner_label = "甲-PvP", profession_key = "blacksmithing",
+    skill_level = 150, max_skill_level = 225, captured_at = 1, recipes = { [1] = {} },
+  })
+  Service.store_snapshot(db, {
+    owner_id = "Player-a", owner_label = "甲-PvP", profession_key = "blacksmithing",
+    skill_level = 225, max_skill_level = 225, captured_at = 2, recipes = { [2] = {} },
+  })
+
+  assert_equal(225, db.profession_snapshots["Player-a"].blacksmithing.skill_level)
+  assert_equal(nil, db.profession_snapshots["Player-a"].blacksmithing.recipes[1])
+  assert_equal(true, db.profession_snapshots["Player-a"].blacksmithing.recipes[2] ~= nil)
+end)
+
 test("reports each candidate source independently", function()
   local result = Core.check_sources({ Auctionator = true, alaTradeSkill = false })
 

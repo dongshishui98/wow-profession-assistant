@@ -8,6 +8,8 @@
 ## SavedVariables: AlchemyAdvisorProbeDB
 
 Core.lua
+ProfessionRegistry.lua
+ProfessionService.lua
 RecipeSourceService.lua
 WowAdapter.lua
 Panel.lua
