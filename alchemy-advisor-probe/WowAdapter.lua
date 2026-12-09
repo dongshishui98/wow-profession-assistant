@@ -464,6 +464,7 @@ local function valid_nonnegative_number(value)
 end
 
 local function asset_item_metadata(environment, item)
+  if type(item) ~= "table" then return nil end
   local item_id = item and (item.itemID or item.item_id)
   local quantity = item and (item.itemCount or item.stackCount or item.quantity)
   if type(item_id) ~= "number" or item_id <= 0 or type(quantity) ~= "number" or quantity <= 0 then return nil end
@@ -498,18 +499,19 @@ local function sort_asset_items(environment, items)
 end
 
 local function append_asset_container_items(environment, destination, containers)
-  if type(containers) ~= "table" then return true end
+  if containers == nil then return true end
+  if type(containers) ~= "table" then return false end
   for _, container in pairs(containers) do
-    local slots = type(container) == "table" and (container.itemID ~= nil and { container } or container.slots or container)
-    if type(slots) == "table" then
-      for _, item in pairs(slots) do
-        if type(item) == "table" and next(item) ~= nil then
-          local normalized = asset_item_metadata(environment, item)
-          if not normalized then return false end
-          destination[#destination + 1] = normalized
-        elseif item ~= nil then
-          return false
-        end
+    if type(container) ~= "table" then return false end
+    local slots = container.itemID ~= nil and { container } or container.slots or container
+    if type(slots) ~= "table" then return false end
+    for _, item in pairs(slots) do
+      if type(item) == "table" and next(item) ~= nil then
+        local normalized = asset_item_metadata(environment, item)
+        if not normalized then return false end
+        destination[#destination + 1] = normalized
+      elseif item ~= nil then
+        return false
       end
     end
   end
@@ -565,7 +567,9 @@ function Adapter:read_account_asset_snapshots()
         if type(slots) ~= "number" or slots < 0 then compatible = false break end
         for slot_id = 1, slots do
           local info = safe_call(container, "GetContainerItemInfo", ids[index], slot_id)
-          if info ~= nil then raw[#raw + 1] = info end
+          if info ~= nil then
+            if asset_item_metadata(environment, info) then raw[#raw + 1] = info else compatible = false end
+          end
         end
       end
       if compatible then current.bank, current.availability.bank = sort_asset_items(environment, raw), "available" else current.availability.bank = "incompatible" end

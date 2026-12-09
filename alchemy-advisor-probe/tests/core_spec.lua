@@ -2686,6 +2686,33 @@ test("marks cached bags incompatible for a populated slot without a normalizable
   assert_equal(0, #result.characters["小号-无限"].bags)
 end)
 
+test("marks malformed cached container shapes incompatible per source", function()
+  local result = Adapter.new({
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    syndicator = { API = {
+      GetAllCharacters = function() return { "小号-无限" } end,
+      GetByCharacterFullName = function() return { bags = { [4] = "corrupt" }, bank = { { slots = "corrupt" } }, mail = { { slots = "corrupt" } } } end,
+    } },
+  }):read_account_asset_snapshots()
+
+  local availability = result.characters["小号-无限"].availability
+  assert_equal("incompatible", availability.bags)
+  assert_equal("incompatible", availability.bank)
+  assert_equal("incompatible", availability.mail)
+end)
+
+test("marks scalar live container entries incompatible without crashing", function()
+  local result = Adapter.new({
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    backpack_container_ids = { 0 }, bank_container_ids = { 50 }, character_bank_type = "character",
+    bank = { FetchPurchasedBankTabData = function() return { {} } end },
+    container = { GetContainerNumSlots = function() return 1 end, GetContainerItemInfo = function() return 1 end },
+  }):read_account_asset_snapshots()
+
+  assert_equal("incompatible", result.characters["Player-main"].availability.bags)
+  assert_equal("incompatible", result.characters["Player-main"].availability.bank)
+end)
+
 test("marks current bag data incompatible when a populated slot cannot be normalized", function()
   local result = Adapter.new({
     get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
