@@ -39,6 +39,52 @@ test("stores one latest profession snapshot per GUID and profession", function()
   assert_equal(true, db.profession_snapshots["Player-a"].blacksmithing.recipes[2] ~= nil)
 end)
 
+test("selects the current learned crafter before a higher ranked alt", function()
+  local Service = require("ProfessionService")
+  local state = Service.resolve_profession_state({
+    ["Player-main"] = {
+      blacksmithing = { owner_id = "Player-main", owner_label = "主号", skill_level = 150, max_skill_level = 225, captured_at = 2 },
+    },
+    ["Player-alt"] = {
+      blacksmithing = { owner_id = "Player-alt", owner_label = "小号", skill_level = 225, max_skill_level = 225, captured_at = 3 },
+    },
+  }, "Player-main", "blacksmithing", false)
+
+  assert_equal("current", state.status)
+  assert_equal("Player-main", state.crafter.owner_id)
+end)
+
+test("selects the strongest and newest account crafter deterministically", function()
+  local Service = require("ProfessionService")
+  local state = Service.resolve_profession_state({
+    ["Player-z"] = {
+      tailoring = { owner_id = "Player-z", skill_level = 225, captured_at = 8 },
+    },
+    ["Player-a"] = {
+      tailoring = { owner_id = "Player-a", skill_level = 225, captured_at = 8 },
+    },
+    ["Player-b"] = {
+      tailoring = { owner_id = "Player-b", skill_level = 225, captured_at = 9 },
+    },
+  }, "Player-main", "tailoring", false)
+
+  assert_equal("account", state.status)
+  assert_equal("Player-b", state.crafter.owner_id)
+end)
+
+test("keeps secondary professions limited to the current character", function()
+  local Service = require("ProfessionService")
+  local state = Service.resolve_profession_state({
+    ["Player-alt"] = {
+      cooking = { owner_id = "Player-alt", skill_level = 300, captured_at = 9 },
+    },
+  }, "Player-main", "cooking", true)
+
+  assert_equal("unavailable", state.status)
+  assert_equal(true, state.secondary)
+  assert_equal(nil, state.crafter)
+end)
+
 test("reports each candidate source independently", function()
   local result = Core.check_sources({ Auctionator = true, alaTradeSkill = false })
 
