@@ -74,7 +74,7 @@ function AssetService.build_summary(input)
 
   local function price_for(item_id)
     local valuation = valuations[item_id]
-    if type(valuation) == "table" and type(valuation.unit_price_copper) == "number" then
+    if type(valuation) == "table" and type(valuation.unit_price_copper) == "number" and valuation.unit_price_copper > 0 then
       return valuation.unit_price_copper
     end
   end

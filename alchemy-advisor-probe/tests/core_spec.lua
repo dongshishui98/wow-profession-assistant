@@ -190,6 +190,30 @@ test("values core items when a unit price is present without a market status", f
   assert_equal(1, summary.topbar.estimated_kind_count)
 end)
 
+test("treats zero and negative unit prices as unvalued core items", function()
+  local summary = AssetService.build_summary({
+    characters = {
+      { owner_id = "main", bags = { { item_id = 100, quantity = 2 }, { item_id = 200, quantity = 3 } } },
+    },
+    items = {
+      [100] = { item_id = 100, class_name = "Trade Goods", tradable = true },
+      [200] = { item_id = 200, class_name = "Consumable", tradable = true },
+    },
+    valuations = {
+      [100] = { unit_price_copper = 0 },
+      [200] = { unit_price_copper = -4 },
+    },
+  })
+
+  assert_equal(0, summary.topbar.bags_value)
+  assert_equal(0, summary.topbar.core_asset_value)
+  assert_equal(0, summary.topbar.estimated_kind_count)
+  assert_equal(2, summary.topbar.core_kind_count)
+  assert_equal(2, #summary.unvalued_items)
+  assert_equal(100, summary.unvalued_items[1].item_id)
+  assert_equal(200, summary.unvalued_items[2].item_id)
+end)
+
 test("builds and deduplicates unlearned recipe acquisition sources", function()
   local result = RecipeSourceService.resolve({
     recipe_id = 9001,
