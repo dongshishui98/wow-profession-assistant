@@ -1,4 +1,6 @@
 local Core = _G.AlchemyAdvisorProbeCore or require("Core")
+local ProfessionService = _G.AlchemyAdvisorProbeProfessionService or require("ProfessionService")
+local ProfessionRegistry = _G.AlchemyAdvisorProbeProfessionRegistry or require("ProfessionRegistry")
 
 local Adapter = {}
 Adapter.__index = Adapter
@@ -198,7 +200,11 @@ function Adapter:check_sources()
   })
 end
 
-function Adapter:read_alatradeskill_recipes()
+function Adapter:read_alatradeskill_recipes(profession)
+  profession = profession or ProfessionRegistry.by_key.alchemy
+  if type(profession) ~= "table" or type(profession.ala_spell_id) ~= "number" then
+    return { status = "invalid_profession" }
+  end
   if type(self.environment.get_alatradeskill_private) ~= "function" then
     return { status = "unavailable" }
   end
@@ -214,11 +220,11 @@ function Adapter:read_alatradeskill_recipes()
     return { status = "incompatible" }
   end
 
-  local alchemy_pid
+  local profession_pid
   for pid, spell_id in pairs(agent.T_TradeSkill_ID) do
-    if spell_id == 2259 then alchemy_pid = pid break end
+    if spell_id == profession.ala_spell_id then profession_pid = pid break end
   end
-  local recipe_ids = alchemy_pid and agent.T_TradeSkill_RecipeList[alchemy_pid]
+  local recipe_ids = profession_pid and agent.T_TradeSkill_RecipeList[profession_pid]
   if type(recipe_ids) ~= "table" then
     return { status = "incompatible" }
   end
@@ -514,6 +520,75 @@ function Adapter:capture_open_profession_recipes()
   })
   Core.store_recipe_snapshot(self:get_db(), result)
   result.recipe_count = #recipes
+  return result
+end
+
+local function profession_name_matches(profession, name)
+  if type(profession) ~= "table" or type(name) ~= "string" then return false end
+  for _, expected_name in ipairs(profession.skill_line_names or {}) do
+    if name == expected_name then return true end
+  end
+  return false
+end
+
+function Adapter:capture_open_profession_snapshot(profession)
+  if type(profession) ~= "table" or type(profession.key) ~= "string" then
+    return { status = "invalid_profession" }
+  end
+
+  local api = self.environment.trade_skill_ui
+  local required = api
+    and type(api.GetAllRecipeIDs) == "function"
+    and type(api.GetRecipeInfo) == "function"
+    and type(api.GetTradeSkillLineForRecipe) == "function"
+    and type(api.GetProfessionInfoBySkillLineID) == "function"
+  if not required then return { status = "unavailable" } end
+
+  local recipe_ids = api.GetAllRecipeIDs()
+  if type(recipe_ids) ~= "table" then return { status = "no_profession_open" } end
+
+  local profession_info
+  local skill_line_id
+  for _, recipe_id in ipairs(recipe_ids) do
+    local candidate_skill_line_id = api.GetTradeSkillLineForRecipe(recipe_id)
+    local candidate_info = candidate_skill_line_id and api.GetProfessionInfoBySkillLineID(candidate_skill_line_id)
+    if type(candidate_info) == "table" then
+      profession_info = candidate_info
+      skill_line_id = candidate_skill_line_id
+      break
+    end
+  end
+
+  if not profession_name_matches(profession, profession_info and profession_info.professionName) then
+    return { status = "not_open" }
+  end
+
+  local recipes = {}
+  for _, recipe_id in ipairs(recipe_ids) do
+    local recipe_info = api.GetRecipeInfo(recipe_id)
+    if type(recipe_info) == "table" and recipe_info.learned == true then
+      recipes[recipe_id] = {
+        recipe_id = recipe_id,
+        name = recipe_info.name,
+        skill_line_id = api.GetTradeSkillLineForRecipe(recipe_id),
+      }
+    end
+  end
+
+  local owner = self:get_current_owner()
+  local snapshot = {
+    owner_id = owner.owner_id,
+    owner_label = (owner.owner_name or "未知角色") .. "-" .. (owner.realm or "未知服务器"),
+    profession_key = profession.key,
+    profession_name = profession_info.professionName,
+    skill_line_id = skill_line_id,
+    skill_level = tonumber(profession_info.skillLevel) or 0,
+    max_skill_level = tonumber(profession_info.maxSkillLevel) or 0,
+    captured_at = type(self.environment.now) == "function" and self.environment.now() or nil,
+    recipes = recipes,
+  }
+  local result = ProfessionService.store_snapshot(self:get_db(), snapshot)
+  result.recipe_count = #recipe_ids
   return result
 end
 

@@ -569,6 +569,53 @@ test("captures only learned recipes through public trade skill APIs", function()
   assert_equal(nil, db.recipe_snapshots["牧师-无限"].recipes[34567])
 end)
 
+test("captures a matching open profession into an account snapshot", function()
+  local Registry = require("ProfessionRegistry")
+  local db = {}
+  local adapter = Adapter.new({
+    db = db,
+    get_player_identity = function() return { full_name = "铁匠", realm = "无限", guid = "Player-smith" } end,
+    now = function() return 1796400000 end,
+    trade_skill_ui = {
+      GetAllRecipeIDs = function() return { 2660, 2661 } end,
+      GetRecipeInfo = function(recipe_id)
+        return { name = recipe_id == 2660 and "劣质磨刀石" or "未学锻造", learned = recipe_id == 2660 }
+      end,
+      GetTradeSkillLineForRecipe = function() return 164 end,
+      GetProfessionInfoBySkillLineID = function()
+        return { professionName = "锻造", skillLevel = 150, maxSkillLevel = 225 }
+      end,
+    },
+  })
+
+  local result = adapter:capture_open_profession_snapshot(Registry.by_key.blacksmithing)
+
+  assert_equal("ok", result.status)
+  assert_equal(150, db.profession_snapshots["Player-smith"].blacksmithing.skill_level)
+  assert_equal(225, db.profession_snapshots["Player-smith"].blacksmithing.max_skill_level)
+  assert_equal("劣质磨刀石", db.profession_snapshots["Player-smith"].blacksmithing.recipes[2660].name)
+  assert_equal(nil, db.profession_snapshots["Player-smith"].blacksmithing.recipes[2661])
+end)
+
+test("does not replace a profession snapshot when another profession is open", function()
+  local Registry = require("ProfessionRegistry")
+  local db = { profession_snapshots = {
+    ["Player-smith"] = { blacksmithing = { owner_id = "Player-smith", skill_level = 150, recipes = { [2660] = {} } } },
+  } }
+  local result = Adapter.new({
+    db = db,
+    trade_skill_ui = {
+      GetAllRecipeIDs = function() return { 2330 } end,
+      GetRecipeInfo = function() return { name = "修补药水", learned = true } end,
+      GetTradeSkillLineForRecipe = function() return 171 end,
+      GetProfessionInfoBySkillLineID = function() return { professionName = "炼金术", skillLevel = 225, maxSkillLevel = 225 } end,
+    },
+  }):capture_open_profession_snapshot(Registry.by_key.blacksmithing)
+
+  assert_equal("not_open", result.status)
+  assert_equal(true, db.profession_snapshots["Player-smith"].blacksmithing.recipes[2660] ~= nil)
+end)
+
 test("writes a recipe snapshot to the current saved variables table", function()
   local initial_db = {}
   local current_db = {}
@@ -1708,6 +1755,26 @@ test("reads an AlaTradeSkill alchemy recipe catalog", function()
   assert_equal(2, result.recipes[1].materials[1].quantity)
   assert_equal("unavailable", unavailable.status)
   assert_equal("incompatible", incompatible.status)
+end)
+
+test("reads an AlaTradeSkill catalog for the requested profession", function()
+  local Registry = require("ProfessionRegistry")
+  local agent = {
+    T_TradeSkill_ID = { [4] = 2259, [7] = 2018 },
+    T_TradeSkill_RecipeList = { [4] = { 2330 }, [7] = { 2660 } },
+    get_info_by_sid = function(recipe_id) return { nil, nil, 7, recipe_id, 2862 } end,
+    get_cid_by_sid = function() return 2862 end,
+    get_reagents_by_sid = function() return { 2835 }, { 1 } end,
+    spell_name_s = function() return "劣质磨刀石" end,
+    item_name_s = function(item_id) return item_id == 2862 and "劣质磨刀石" or "劣质的石头" end,
+  }
+  local result = Adapter.new({
+    get_alatradeskill_private = function() return { DT = { DataAgent = agent } } end,
+  }):read_alatradeskill_recipes(Registry.by_key.blacksmithing)
+
+  assert_equal("ok", result.status)
+  assert_equal(2660, result.recipes[1].recipe_id)
+  assert_equal("劣质磨刀石", result.recipes[1].product_name)
 end)
 
 test("filters a crafting catalog by learned recipes", function()
