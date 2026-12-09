@@ -2740,6 +2740,15 @@ test("marks malformed live mail payloads incompatible", function()
   assert_equal("incompatible", availability_for({ items = false }))
 end)
 
+test("marks failed live mail reads incompatible", function()
+  local result = Adapter.new({
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    get_mail_assets = function() error("mail API failed") end,
+  }):read_account_asset_snapshots()
+
+  assert_equal("incompatible", result.characters["Player-main"].availability.mail)
+end)
+
 test("marks current bag data incompatible when a populated slot cannot be normalized", function()
   local result = Adapter.new({
     get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,

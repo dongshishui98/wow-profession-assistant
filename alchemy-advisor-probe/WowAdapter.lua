@@ -593,7 +593,7 @@ function Adapter:read_account_asset_snapshots()
         local cash = mail.cash_copper or mail.money
         if valid_nonnegative_number(cash) then current.mail_cash_copper, current.availability.mail_cash = cash, "available" end
       else current.availability.mail = "incompatible" end
-    elseif mail ~= nil then
+    else
       current.availability.mail = "incompatible"
     end
   end
