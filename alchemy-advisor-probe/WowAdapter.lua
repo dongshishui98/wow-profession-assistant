@@ -131,7 +131,8 @@ function Adapter:open_map_waypoint(source)
   return { status = set_ok and open_ok and "ok" or "incompatible" }
 end
 
-function Adapter:watch_auctionator_full_scan()
+function Adapter:watch_auctionator_full_scan(on_complete)
+  if type(on_complete) == "function" then self.full_scan_on_complete = on_complete end
   local auctionator = self.environment.auctionator
   local events = auctionator and auctionator.FullScan and auctionator.FullScan.Events
   local bus = auctionator and auctionator.EventBus
@@ -148,6 +149,9 @@ function Adapter:watch_auctionator_full_scan()
         local now = adapter.environment.now
         local completed_at = type(now) == "function" and now() or nil
         adapter.full_scan_state = { status = "complete", completed_at = completed_at }
+        if type(adapter.full_scan_on_complete) == "function" then
+          pcall(adapter.full_scan_on_complete, completed_at)
+        end
       elseif event == events.ScanStart or event == events.ScanFailed then
         adapter.full_scan_state = { status = "watching" }
       end

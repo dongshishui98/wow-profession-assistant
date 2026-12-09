@@ -1,4 +1,5 @@
 local Adapter = _G.AlchemyAdvisorProbeAdapter or require("WowAdapter")
+local AssetService = _G.AlchemyAdvisorProbeAssetService or require("AssetService")
 local RecipeSourceService = _G.AlchemyAdvisorProbeRecipeSourceService or require("RecipeSourceService")
 local ProfessionRegistry = _G.AlchemyAdvisorProbeProfessionRegistry or require("ProfessionRegistry")
 local ProfessionService = _G.AlchemyAdvisorProbeProfessionService or require("ProfessionService")
@@ -20,7 +21,9 @@ function Entry.new(environment)
     panel_selected_recipe_id = nil,
     panel_profession_key = "alchemy",
   }, Entry)
-  entry.adapter:watch_auctionator_full_scan()
+  entry.adapter:watch_auctionator_full_scan(function(captured_at)
+    entry:record_full_scan_market_prices(captured_at)
+  end)
   if entry.panel then
     entry.panel.on_search = function(recipe) entry:search_panel_recipe(recipe) end
     entry.panel.on_full_scan_requested = function() entry:request_panel_full_scan() end
@@ -34,6 +37,12 @@ function Entry.new(environment)
     entry.panel.on_profession_selected = function(key) entry:set_panel_profession(key) end
   end
   return entry
+end
+
+function Entry:record_full_scan_market_prices(captured_at)
+  local db = self.adapter:get_db() or self.db
+  if type(db) ~= "table" then return end
+  AssetService.record_market_scan(db, captured_at, self.adapter:read_auctionator_prices())
 end
 
 function Entry:build_profession_tabs(current_owner_id)

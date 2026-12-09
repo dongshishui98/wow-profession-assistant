@@ -506,6 +506,39 @@ test("records Auctionator full scan completion but not starts or failures", func
   assert_equal(100, adapter:get_auctionator_full_scan_state().completed_at)
 end)
 
+test("records valid market prices only when an Auctionator full scan completes", function()
+  local registered
+  local db = {}
+  local entry = Entry.new({
+    db = db,
+    now = function() return 100 end,
+    print = function() end,
+    auctionator = {
+      FullScan = { Events = { ScanStart = "start", ScanProgress = "progress", ScanComplete = "complete", ScanFailed = "failed" } },
+      EventBus = { Register = function(_, receiver) registered = receiver end },
+      API = { v1 = {
+        GetAuctionPriceByItemID = function(_, item_id) return item_id == 3819 and 123 or 0 end,
+        GetAuctionAgeByItemID = function() return 0 end,
+        IsAuctionDataExactByItemID = function() return true end,
+      } },
+    },
+  })
+
+  registered:ReceiveEvent("start")
+  registered:ReceiveEvent("progress")
+  registered:ReceiveEvent("failed")
+  assert_equal(nil, db.asset_market_history)
+
+  entry:report_prices()
+  assert_equal(nil, db.asset_market_history)
+
+  registered:ReceiveEvent("complete")
+  assert_equal(1, #db.asset_market_history[3819])
+  assert_equal(100, db.asset_market_history[3819][1].captured_at)
+  assert_equal(123, db.asset_market_history[3819][1].price)
+  assert_equal(nil, db.asset_market_history[999])
+end)
+
 test("reads optional QuestieDB vendor and drop locations defensively", function()
   local adapter = Adapter.new({
     get_questie_db = function()
