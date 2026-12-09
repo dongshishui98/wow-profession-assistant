@@ -3035,4 +3035,8 @@ test("reports an explicit empty asset chart instead of inventing a zero-value pl
   assert_equal(nil, Panel.asset_chart_hover(chart, 20))
 end)
 
+test("declares the asset chart as mouse-interactive for hover updates", function()
+  assert_equal(true, Panel.asset_chart_uses_mouse)
+end)
+
 finish()

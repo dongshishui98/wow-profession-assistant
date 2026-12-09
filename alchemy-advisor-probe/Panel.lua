@@ -79,6 +79,7 @@ function Panel.asset_hover_point(points, cursor_x, width)
 end
 
 Panel.asset_chart_days = 90
+Panel.asset_chart_uses_mouse = true
 local ASSET_CHART_RAW_GAP = 2 * 24 * 60 * 60
 local ASSET_CHART_WEEKLY_GAP = 14 * 24 * 60 * 60
 
@@ -429,6 +430,7 @@ function Panel:ensure_asset_frames(frame)
   detail:SetPoint("TOPLEFT", 14, -14); detail:SetWidth(448); detail:SetJustifyH("LEFT")
   local chart = create("Frame", nil, right, "BackdropTemplate")
   chart:SetPoint("TOPLEFT", 14, -150); chart:SetSize(448, 180)
+  chart:EnableMouse(Panel.asset_chart_uses_mouse)
   chart:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 8 })
   chart:SetBackdropColor(0, 0, 0, .22)
   chart.label = chart:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
