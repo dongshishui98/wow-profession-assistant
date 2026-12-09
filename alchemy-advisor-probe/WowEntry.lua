@@ -43,17 +43,38 @@ end
 function Entry:record_full_scan_market_prices(captured_at)
   local db = self.adapter:get_db() or self.db
   if type(db) ~= "table" then return end
-  AssetService.record_market_scan(db, captured_at, self.adapter:read_auctionator_prices())
+  local snapshots = self.adapter:read_account_asset_snapshots()
+  AssetService.record_market_scan(db, captured_at, self.adapter:read_auctionator_prices(Entry.asset_item_ids(snapshots)))
+end
+
+function Entry.asset_item_ids(snapshots)
+  local item_ids, seen = {}, {}
+  for _, character in pairs((snapshots or {}).characters or {}) do
+    for _, source in ipairs({ "bags", "bank", "character_bank", "mail", "auctions" }) do
+      for _, item in pairs(character[source] or {}) do
+        local item_id = type(item) == "table" and item.item_id or nil
+        if type(item_id) == "number" and not seen[item_id]
+          and AssetService.classify_item(item) ~= "ignored"
+          and (AssetService.classify_item(item) == "materials" or AssetService.classify_item(item) == "products" or AssetService.classify_item(item) == "consumables") then
+          seen[item_id] = true
+          item_ids[#item_ids + 1] = item_id
+        end
+      end
+    end
+  end
+  table.sort(item_ids)
+  return #item_ids > 0 and item_ids or nil
 end
 
 function Entry:build_asset_page_model()
   local db = self.adapter:get_db() or self.db or {}
   local owner = self.adapter:get_current_owner()
   local now = type(self.adapter.environment.now) == "function" and self.adapter.environment.now() or nil
+  local snapshots = self.adapter:read_account_asset_snapshots()
   return AssetPageService.build_asset_page_model({
-    snapshots = self.adapter:read_account_asset_snapshots(),
+    snapshots = snapshots,
     current_owner_id = owner.owner_id,
-    valuations = self.adapter:read_auctionator_prices(),
+    valuations = self.adapter:read_auctionator_prices(Entry.asset_item_ids(snapshots)),
     asset_market_history = db.asset_market_history,
     profession_snapshots = db.profession_snapshots,
     now = now,

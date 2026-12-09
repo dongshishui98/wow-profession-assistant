@@ -2822,7 +2822,7 @@ test("builds an asset page with current character first, grouped priorities, and
   assert_equal(false, model.characters[2].expanded)
   assert_equal("materials", model.characters[1].groups[1].kind)
   assert_equal(true, model.characters[1].groups[1].profession_priority)
-  assert_equal("other", model.characters[2].unvalued_items[1].kind)
+  assert_equal(nil, model.characters[2].unvalued_items[1])
   assert_equal(2, model.characters[1].unvalued_items[1].item_id)
   assert_equal(1, model.characters[1].unvalued_items[1].quantity)
   assert_equal(4, model.characters[1].groups[1].items[1].auction_quantity)
@@ -2862,7 +2862,7 @@ test("exposes market history and material-prioritized movers without requiring l
   })
 
   assert_equal(1, model.movers.gainers[1].item_id)
-  assert_equal(2, #model.movers.gainers)
+  assert_equal(1, #model.movers.gainers)
   assert_equal(3, model.movers.losers[1].item_id)
   assert_equal(2, #model.item_history[1].raw_points)
   assert_equal("scan", model.item_history[1].raw_points[1].kind)
@@ -2888,6 +2888,35 @@ test("entry builds the asset page model from live snapshots and saved market his
   assert_equal("main", model.characters[1].owner_id)
   assert_equal(10, model.topbar.cash)
   assert_equal(2, #model.item_history[1].raw_points)
+end)
+
+test("entry prices every core asset item for page and completed full-scan history", function()
+  local entry = Entry.new({ db = {}, now = function() return 10 end, print = function() end })
+  local requested = {}
+  entry.adapter.read_account_asset_snapshots = function()
+    return { status = "partial", characters = {
+      main = { owner_id = "main", bags = {
+        { item_id = 10, quantity = 1, class_name = "Trade Goods", tradable = true },
+        { item_id = 20, quantity = 1, class_name = "Consumable", tradable = true },
+        { item_id = 30, quantity = 1, class_name = "Armor", tradable = true },
+      } },
+    } }
+  end
+  entry.adapter.read_auctionator_prices = function(_, item_ids)
+    requested[#requested + 1] = item_ids
+    return {}
+  end
+  entry.adapter.get_current_owner = function() return { owner_id = "main" } end
+
+  entry:record_full_scan_market_prices(10)
+  entry:build_asset_page_model()
+
+  assert_equal(2, #requested)
+  for _, item_ids in ipairs(requested) do
+    assert_equal(10, item_ids[1])
+    assert_equal(20, item_ids[2])
+    assert_equal(nil, item_ids[3])
+  end
 end)
 
 finish()

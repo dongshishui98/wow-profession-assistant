@@ -146,7 +146,7 @@ local function build_character(character, input, item_info, summary, histories)
     row.current_value = row.unit_price and row.quantity * row.unit_price or 0
     row.history = copy_history(histories[row.item_id])
     row.source_distribution = summary.item_sources[row.item_id] or row.source_distribution
-    if row.pricing_state == "unvalued" then
+    if row.pricing_state == "unvalued" and (row.kind == "materials" or row.kind == "products" or row.kind == "consumables") then
       unvalued_items[#unvalued_items + 1] = row
     else
       groups[row.kind] = groups[row.kind] or { kind = row.kind, items = {}, value = 0, quantity = 0 }
@@ -209,7 +209,13 @@ function AssetPageService.build_asset_page_model(input)
     character.preview.total_value = total
   end
   local now = input.now or model.captured_at
-  local all = AssetService.top_movers(histories, now, 100000)
+  local material_histories = {}
+  for item_id, history in pairs(histories) do
+    if AssetService.classify_item(item_info[item_id] or { item_id = item_id }) == "materials" then
+      material_histories[item_id] = history
+    end
+  end
+  local all = AssetService.top_movers(material_histories, now, 5)
   local function decorate(rows)
     local result = {}
     for rank, mover in ipairs(rows) do
