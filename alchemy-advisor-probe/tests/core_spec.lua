@@ -2,6 +2,7 @@ package.path = "./alchemy-advisor-probe/?.lua;./alchemy-advisor-probe/tests/?.lu
 
 require("test_runner")
 local Core = require("Core")
+local AssetService = require("AssetService")
 local RecipeSourceService = require("RecipeSourceService")
 local Adapter = require("WowAdapter")
 local Entry = require("WowEntry")
@@ -97,6 +98,64 @@ test("reports both sources as available when both add-ons are loaded", function(
 
   assert_equal("ok", result.Auctionator.status)
   assert_equal("ok", result.alaTradeSkill.status)
+end)
+
+test("classifies tradable core asset kinds and ignores nontradable items", function()
+  assert_equal("materials", AssetService.classify_item({ item_id = 1, class_name = "Trade Goods", tradable = true }))
+  assert_equal("materials", AssetService.classify_item({ item_id = 2, subclass_name = "Tradeskill", tradable = true }))
+  assert_equal("consumables", AssetService.classify_item({ item_id = 3, class_name = "Consumable", tradable = true }))
+  assert_equal("products", AssetService.classify_item({ item_id = 4, class_name = "Recipe", tradable = true }))
+  assert_equal("other", AssetService.classify_item({ item_id = 5, class_name = "Armor", tradable = true }))
+  assert_equal("ignored", AssetService.classify_item({ item_id = 6, class_name = "Armor", tradable = false }))
+end)
+
+test("builds an asset summary with core values, coverage, and item source distribution", function()
+  local summary = AssetService.build_summary({
+    characters = {
+      {
+        owner_id = "main", owner_label = "主号", cash = 100, mail_cash = 20,
+        bags = { { item_id = 100, quantity = 2 }, { item_id = 200, quantity = 1 }, { item_id = 400, quantity = 9 } },
+        character_bank = { { item_id = 100, quantity = 3 }, { item_id = 300, quantity = 1 } },
+        mail = { { item_id = 200, quantity = 2 } },
+        auctions = { { item_id = 100, quantity = 1, buyout_total = 77 } },
+      },
+      {
+        owner_id = "alt", owner_label = "小号", cash = 5,
+        bags = { { item_id = 100, quantity = 4 } },
+      },
+    },
+    items = {
+      [100] = { item_id = 100, name = "材料", class_name = "Trade Goods", tradable = true },
+      [200] = { item_id = 200, name = "药水", class_name = "Consumable", tradable = true },
+      [300] = { item_id = 300, name = "图纸", class_name = "Recipe", tradable = true },
+      [400] = { item_id = 400, name = "装备", class_name = "Armor", tradable = true },
+    },
+    valuations = {
+      [100] = { status = "ok", unit_price_copper = 10 },
+      [200] = { status = "ok", unit_price_copper = 8 },
+    },
+  })
+
+  assert_equal(125, summary.topbar.cash)
+  assert_equal(77, summary.topbar.auction_value)
+  assert_equal(68, summary.topbar.bags_value)
+  assert_equal(30, summary.topbar.bank_value)
+  assert_equal(16, summary.topbar.mail_value)
+  assert_equal(316, summary.topbar.core_asset_value)
+  assert_equal(2, summary.topbar.estimated_kind_count)
+  assert_equal(3, summary.topbar.core_kind_count)
+  assert_equal(2, summary.coverage.estimated_kind_count)
+  assert_equal(3, summary.coverage.core_kind_count)
+  assert_equal(5, summary.characters[1].categories.materials.quantity)
+  assert_equal(50, summary.characters[1].categories.materials.value)
+  assert_equal(1, summary.characters[1].categories.products.quantity)
+  assert_equal(0, summary.characters[1].categories.products.value)
+  assert_equal(1, #summary.unvalued_items)
+  assert_equal(300, summary.unvalued_items[1].item_id)
+  assert_equal(1, summary.unvalued_items[1].quantity)
+  assert_equal(6, summary.item_sources[100].bags.quantity)
+  assert_equal(3, summary.item_sources[100].character_bank.quantity)
+  assert_equal(4, summary.item_sources[100].characters.alt.bags.quantity)
 end)
 
 test("builds and deduplicates unlearned recipe acquisition sources", function()

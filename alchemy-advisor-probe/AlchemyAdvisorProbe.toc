@@ -8,6 +8,7 @@
 ## SavedVariables: AlchemyAdvisorProbeDB
 
 Core.lua
+AssetService.lua
 ProfessionRegistry.lua
 ProfessionService.lua
 RecipeSourceService.lua
