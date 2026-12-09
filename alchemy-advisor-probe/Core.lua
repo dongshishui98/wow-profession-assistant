@@ -14,16 +14,15 @@ Core.REPAIR_POTION_MATERIALS = {
 }
 
 Core.PANEL_PROFESSIONS = {
-  { name = "炼金术", enabled = true },
-  { name = "锻造", enabled = false },
-  { name = "附魔", enabled = false },
-  { name = "工程学", enabled = false },
-  { name = "制皮", enabled = false },
-  { name = "裁缝", enabled = false },
-  { name = "采矿", enabled = false },
-  { name = "烹饪", enabled = false },
-  { name = "急救", enabled = false },
-  { name = "毒药", enabled = false },
+  { key = "alchemy", name = "炼金术", enabled = true },
+  { key = "blacksmithing", name = "锻造", enabled = false },
+  { key = "enchanting", name = "附魔", enabled = false },
+  { key = "engineering", name = "工程学", enabled = false },
+  { key = "leatherworking", name = "制皮", enabled = false },
+  { key = "tailoring", name = "裁缝", enabled = false },
+  { key = "cooking", name = "烹饪", secondary = true, enabled = false },
+  { key = "first_aid", name = "急救", secondary = true, enabled = false },
+  { key = "poison", name = "毒药", enabled = false },
 }
 
 local SOURCE_NAMES = {

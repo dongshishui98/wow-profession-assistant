@@ -1777,6 +1777,30 @@ test("reads an AlaTradeSkill catalog for the requested profession", function()
   assert_equal("劣质磨刀石", result.recipes[1].product_name)
 end)
 
+test("reads catalogs for every supported crafting profession", function()
+  local Registry = require("ProfessionRegistry")
+  local ids, lists = {}, {}
+  for index, profession in ipairs(Registry.list) do
+    ids[index] = profession.ala_spell_id
+    lists[index] = { 9000 + index }
+  end
+  local agent = {
+    T_TradeSkill_ID = ids, T_TradeSkill_RecipeList = lists,
+    get_info_by_sid = function(recipe_id) return { nil, nil, 1, recipe_id, 10000 + recipe_id } end,
+    get_cid_by_sid = function(recipe_id) return 10000 + recipe_id end,
+    get_reagents_by_sid = function() return { 2835 }, { 1 } end,
+    spell_name_s = function(recipe_id) return "配方" .. recipe_id end,
+    item_name_s = function(item_id) return "物品" .. item_id end,
+  }
+  local adapter = Adapter.new({ get_alatradeskill_private = function() return { DT = { DataAgent = agent } } end })
+
+  for index, profession in ipairs(Registry.list) do
+    local result = adapter:read_alatradeskill_recipes(profession)
+    assert_equal("ok", result.status)
+    assert_equal(9000 + index, result.recipes[1].recipe_id)
+  end
+end)
+
 test("filters a crafting catalog by learned recipes", function()
   local catalog = {
     status = "ok",
@@ -2047,6 +2071,31 @@ test("builds an account-owned profession panel from another character snapshot",
   assert_equal("account", model.profession_state.status)
   assert_equal("锻造小号-无限", model.profession_state.crafter.owner_label)
   assert_equal(true, model.recipes[1].learned)
+end)
+
+test("builds supported profession tabs without mining and keeps secondary skills local", function()
+  local entry = Entry.new({
+    db = { profession_snapshots = {
+      ["Player-alt"] = {
+        enchanting = { owner_id = "Player-alt", owner_label = "附魔小号", skill_level = 225, captured_at = 2 },
+        cooking = { owner_id = "Player-alt", owner_label = "烹饪小号", skill_level = 300, captured_at = 2 },
+      },
+      ["Player-main"] = {
+        first_aid = { owner_id = "Player-main", owner_label = "主号", skill_level = 150, captured_at = 3 },
+      },
+    } },
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    print = function() end,
+  })
+  local tabs = entry:build_profession_tabs("Player-main")
+  local by_key = {}
+  for _, tab in ipairs(tabs) do by_key[tab.key] = tab end
+
+  assert_equal("account", by_key.enchanting.status)
+  assert_equal(false, by_key.cooking.enabled)
+  assert_equal("current", by_key.first_aid.status)
+  assert_equal(nil, by_key.mining)
+  assert_equal(false, by_key.poison.enabled)
 end)
 
 test("automatically links the current character before building the panel inventory", function()
