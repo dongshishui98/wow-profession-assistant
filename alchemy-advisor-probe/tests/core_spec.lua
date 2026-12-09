@@ -563,6 +563,11 @@ test("records valid market prices only when an Auctionator full scan completes",
       } },
     },
   })
+  entry.adapter.read_account_asset_snapshots = function()
+    return { characters = { main = { bags = {
+      { item_id = 3819, quantity = 1, class_name = "Trade Goods", tradable = true },
+    } } } }
+  end
 
   registered:ReceiveEvent("start")
   registered:ReceiveEvent("progress")
@@ -583,7 +588,7 @@ test("records each Auctionator full scan completion once and accepts the next sc
   local registered
   local db = {}
   local now = 100
-  Entry.new({
+  local entry = Entry.new({
     db = db,
     now = function() return now end,
     print = function() end,
@@ -597,6 +602,11 @@ test("records each Auctionator full scan completion once and accepts the next sc
       } },
     },
   })
+  entry.adapter.read_account_asset_snapshots = function()
+    return { characters = { main = { bags = {
+      { item_id = 3819, quantity = 1, class_name = "Trade Goods", tradable = true },
+    } } } }
+  end
 
   registered:ReceiveEvent("start")
   registered:ReceiveEvent("complete")
@@ -2917,6 +2927,34 @@ test("entry prices every core asset item for page and completed full-scan histor
     assert_equal(20, item_ids[2])
     assert_equal(nil, item_ids[3])
   end
+end)
+
+test("entry sends an empty price request and records no unrelated history without core assets", function()
+  local db = {}
+  local entry = Entry.new({ db = db, now = function() return 10 end, print = function() end })
+  local requested = {}
+  entry.adapter.read_account_asset_snapshots = function()
+    return { status = "partial", characters = {
+      main = { owner_id = "main", bags = {
+        { item_id = 30, quantity = 1, class_name = "Armor", tradable = true },
+      } },
+    } }
+  end
+  entry.adapter.read_auctionator_prices = function(_, item_ids)
+    requested[#requested + 1] = item_ids
+    return {}
+  end
+  entry.adapter.get_current_owner = function() return { owner_id = "main" } end
+
+  entry:record_full_scan_market_prices(10)
+  entry:build_asset_page_model()
+
+  assert_equal(2, #requested)
+  for _, item_ids in ipairs(requested) do
+    assert_equal("table", type(item_ids))
+    assert_equal(0, #item_ids)
+  end
+  assert_equal(nil, db.asset_market_history)
 end)
 
 finish()

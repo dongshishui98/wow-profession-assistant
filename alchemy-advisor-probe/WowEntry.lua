@@ -63,7 +63,7 @@ function Entry.asset_item_ids(snapshots)
     end
   end
   table.sort(item_ids)
-  return #item_ids > 0 and item_ids or nil
+  return item_ids
 end
 
 function Entry:build_asset_page_model()
