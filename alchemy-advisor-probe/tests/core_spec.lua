@@ -1808,6 +1808,37 @@ test("filters a crafting catalog by learned recipes", function()
   assert_equal(13476, all.recipes[2].recipe_item_ids[1])
 end)
 
+test("includes account profession ownership in the crafting panel model", function()
+  local Registry = require("ProfessionRegistry")
+  local model = Core.build_crafting_panel_model({
+    pool = { status = "ok", items = {}, characters = {} },
+    catalog = { status = "ok", recipes = {
+      { recipe_id = 2660, name = "劣质磨刀石", product_item_id = 2862, output_count = 1, materials = {} },
+    } },
+    profession = Registry.by_key.blacksmithing,
+    profession_state = { status = "account", crafter = { owner_id = "Player-alt", owner_label = "锻造小号", skill_level = 225, max_skill_level = 225 } },
+    learned_recipe_ids = { [2660] = true },
+  })
+
+  assert_equal("ok", model.status)
+  assert_equal("account", model.profession_state.status)
+  assert_equal("锻造小号", model.profession_state.crafter.owner_label)
+  assert_equal("blacksmithing", model.profession.key)
+end)
+
+test("shows no recipes for an unavailable profession", function()
+  local Registry = require("ProfessionRegistry")
+  local model = Core.build_crafting_panel_model({
+    pool = { status = "ok", items = {}, characters = {} },
+    catalog = { status = "ok", recipes = { { recipe_id = 2660, name = "劣质磨刀石", product_item_id = 2862, materials = {} } } },
+    profession = Registry.by_key.blacksmithing,
+    profession_state = { status = "unavailable", secondary = false },
+  })
+
+  assert_equal("unavailable", model.status)
+  assert_equal(0, #model.recipes)
+end)
+
 test("formats product inventory separately from material requirements", function()
   local product = Panel.format_product_allocation({
     name = "次级牧师药剂", available = 3,
@@ -1986,6 +2017,36 @@ test("refreshes the current alchemy snapshot before building the panel", functio
 
   assert_equal(true, Core.collect_learned_recipe_ids(db, "炼金术")[17635])
   assert_equal(true, recipes[17635].learned)
+end)
+
+test("builds an account-owned profession panel from another character snapshot", function()
+  local agent = {
+    T_TradeSkill_ID = { [7] = 2018 }, T_TradeSkill_RecipeList = { [7] = { 2660 } },
+    get_info_by_sid = function() return { nil, nil, 7, 2660, 2862 } end,
+    get_cid_by_sid = function() return 2862 end,
+    get_reagents_by_sid = function() return { 2835 }, { 1 } end,
+    spell_name_s = function() return "劣质磨刀石" end,
+    item_name_s = function(item_id) return item_id == 2862 and "劣质磨刀石" or "劣质的石头" end,
+  }
+  local entry = Entry.new({
+    db = { profession_snapshots = {
+      ["Player-alt"] = { blacksmithing = {
+        owner_id = "Player-alt", owner_label = "锻造小号-无限", profession_key = "blacksmithing",
+        skill_level = 225, max_skill_level = 225, captured_at = 2, recipes = { [2660] = { recipe_id = 2660 } },
+      } },
+    } },
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    get_alatradeskill_private = function() return { DT = { DataAgent = agent } } end,
+    container = { GetContainerNumSlots = function() return 0 end, GetContainerItemInfo = function() return nil end },
+    backpack_container_ids = { 0 }, print = function() end,
+  })
+
+  local model = entry:set_panel_profession("blacksmithing")
+
+  assert_equal("ok", model.status)
+  assert_equal("account", model.profession_state.status)
+  assert_equal("锻造小号-无限", model.profession_state.crafter.owner_label)
+  assert_equal(true, model.recipes[1].learned)
 end)
 
 test("automatically links the current character before building the panel inventory", function()

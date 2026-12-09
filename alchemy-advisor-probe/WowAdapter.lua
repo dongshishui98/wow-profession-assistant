@@ -515,7 +515,7 @@ function Adapter:capture_open_profession_recipes()
     owner_id = owner.owner_id,
     profession_name = profession_name,
     skill_line_id = skill_line_id,
-    captured_at = environment.now(),
+    captured_at = type(environment.now) == "function" and environment.now() or nil,
     recipes = recipes,
   })
   Core.store_recipe_snapshot(self:get_db(), result)
@@ -628,7 +628,7 @@ function Adapter:capture_container_inventory(source, container_ids)
     realm = owner.realm,
     owner_id = owner.owner_id,
     source = source,
-    captured_at = environment.now(),
+    captured_at = type(environment.now) == "function" and environment.now() or nil,
     items = items,
   })
   Core.store_inventory_snapshot(self:get_db(), result)

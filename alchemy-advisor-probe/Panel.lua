@@ -132,12 +132,20 @@ function Panel:ensure_frame()
   close:SetPoint("TOPRIGHT", -4, -4)
 
   frame.tabs = {}
-  for index, name in ipairs({ "炼金术", "锻造", "附魔", "工程学", "制皮", "裁缝", "采矿", "烹饪", "急救", "毒药" }) do
+  for index, tab_info in ipairs({
+    { key = "alchemy", name = "炼金术" }, { key = "blacksmithing", name = "锻造" },
+    { key = "enchanting", name = "附魔" }, { key = "engineering", name = "工程学" },
+    { key = "leatherworking", name = "制皮" }, { key = "tailoring", name = "裁缝" },
+    { key = "cooking", name = "烹饪" }, { key = "first_aid", name = "急救" }, { key = "poison", name = "毒药" },
+  }) do
     local tab = create("Button", nil, frame, "UIPanelButtonTemplate")
     tab:SetSize(78, 24)
     tab:SetPoint("TOPLEFT", 14 + (index - 1) * 87, -48)
-    tab:SetText(name)
-    if index ~= 1 then tab:SetEnabled(false) end
+    tab:SetText(tab_info.name)
+    tab.profession_key = tab_info.key
+    tab:SetScript("OnClick", function(button)
+      if self.on_profession_selected then self.on_profession_selected(button.profession_key) end
+    end)
     frame.tabs[index] = tab
   end
   local left = create("Frame", nil, frame, "BackdropTemplate")
@@ -427,6 +435,17 @@ function Panel:render(model)
   frame.investment:SetText(string.format("%.2f", (model.investment_copper or 0) / 10000):gsub("%.00$", ""))
   frame.max_crafts:SetText(tostring(model.max_crafts or 50))
   frame.price_timestamp:SetText(Panel.format_timestamp(model.price_read_at))
+  local tabs_by_key = {}
+  for _, tab_info in ipairs(model.professions or {}) do tabs_by_key[tab_info.key] = tab_info end
+  for _, tab in ipairs(frame.tabs) do
+    local tab_info = tabs_by_key[tab.profession_key] or { name = tab:GetText(), status = "unavailable", enabled = false }
+    local label = tab_info.name or tab:GetText()
+    if tab_info.secondary then label = label .. "·次级" end
+    tab:SetText(label)
+    tab:SetEnabled(tab_info.enabled == true)
+    tab:SetAlpha(tab_info.status == "unavailable" and .35 or tab_info.status == "account" and .82 or 1)
+    if model.profession and tab.profession_key == model.profession.key then tab:LockHighlight() else tab:UnlockHighlight() end
+  end
   if model.sort_mode == "investment_profit" then
     frame.columns:SetText("预算可制    税后利润    投入净利")
   else
@@ -454,13 +473,20 @@ function Panel:render(model)
   end
   local recipe = self:selected_recipe()
   if not recipe then
-    frame.detail:SetText(model.status == "unavailable" and "配方数据暂不可用" or "没有符合当前筛选条件的配方")
+    frame.detail:SetText(model.status == "unavailable" and "本账号没有角色已学该专业" or "没有符合当前筛选条件的配方")
     frame.material_scroll:Hide()
     frame.search:SetEnabled(false)
     return
   end
   frame.craft_count:SetText(tostring(recipe.craft_count))
   local text = recipe.name .. "\n计划制作：" .. recipe.craft_count .. "\n"
+  local state = model.profession_state or {}
+  local crafter = state.crafter
+  if crafter then
+    local role = state.status == "account" and "账号加工角色" or "加工角色"
+    text = text .. role .. "：" .. (crafter.owner_label or "未知角色")
+      .. "（技能 " .. tostring(crafter.skill_level or 0) .. "/" .. tostring(crafter.max_skill_level or 0) .. "）\n"
+  end
   if recipe.market.complete then
     text = text .. "税后售价：" .. money(recipe.market.after_tax) .. "\n材料成本：" .. money(recipe.market.cost) .. "\n税后利润：" .. money(recipe.market.profit) .. "\n利润率：" .. string.format("%.2f%%", recipe.market.profit_rate or 0) .. "\n"
   else text = text .. "价格数据不完整\n" end

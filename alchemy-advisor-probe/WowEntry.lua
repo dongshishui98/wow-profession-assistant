@@ -1,5 +1,7 @@
 local Adapter = _G.AlchemyAdvisorProbeAdapter or require("WowAdapter")
 local RecipeSourceService = _G.AlchemyAdvisorProbeRecipeSourceService or require("RecipeSourceService")
+local ProfessionRegistry = _G.AlchemyAdvisorProbeProfessionRegistry or require("ProfessionRegistry")
+local ProfessionService = _G.AlchemyAdvisorProbeProfessionService or require("ProfessionService")
 
 local Entry = {}
 Entry.__index = Entry
@@ -16,6 +18,7 @@ function Entry.new(environment)
     panel_investment_copper = 200000,
     panel_max_crafts = 50,
     panel_selected_recipe_id = nil,
+    panel_profession_key = "alchemy",
   }, Entry)
   entry.adapter:watch_auctionator_full_scan()
   if entry.panel then
@@ -28,8 +31,32 @@ function Entry.new(environment)
     entry.panel.on_max_crafts_changed = function(max_crafts) entry:set_panel_max_crafts(max_crafts) end
     entry.panel.on_recipe_selected = function(recipe_id) entry:select_panel_recipe(recipe_id) end
     entry.panel.on_source_location_selected = function(source) entry:open_source_location(source) end
+    entry.panel.on_profession_selected = function(key) entry:set_panel_profession(key) end
   end
   return entry
+end
+
+function Entry:build_profession_tabs(current_owner_id)
+  local snapshots = (self.adapter:get_db() or {}).profession_snapshots or {}
+  local tabs = {}
+  for _, profession in ipairs(ProfessionRegistry.list) do
+    local state = ProfessionService.resolve_profession_state(
+      snapshots, current_owner_id, profession.key, profession.secondary == true
+    )
+    tabs[#tabs + 1] = {
+      key = profession.key, name = profession.name, secondary = profession.secondary == true,
+      status = state.status, crafter = state.crafter, enabled = state.status ~= "unavailable",
+    }
+  end
+  tabs[#tabs + 1] = { key = "poison", name = "毒药", status = "unavailable", enabled = false }
+  return tabs
+end
+
+function Entry:set_panel_profession(key)
+  if not ProfessionRegistry.by_key[key] then return { status = "invalid_profession" } end
+  self.panel_profession_key = key
+  self.panel_selected_recipe_id = nil
+  return self:render_crafting_panel()
 end
 
 function Entry:open_source_location(source)
@@ -39,13 +66,20 @@ end
 function Entry:refresh_current_alchemy_recipe_snapshot()
   local is_open = self.adapter.environment.is_alchemy_profession_open
   if type(is_open) ~= "function" or is_open() ~= true then return { status = "not_open" } end
-  return self.adapter:capture_open_profession_recipes()
+  local result = self.adapter:capture_open_profession_recipes()
+  self.adapter:capture_open_profession_snapshot(ProfessionRegistry.by_key.alchemy)
+  return result
 end
 
 function Entry:build_crafting_panel_model()
   self.adapter:link_current_syndicator_owner()
-  self:refresh_current_alchemy_recipe_snapshot()
   local core = _G.AlchemyAdvisorProbeCore or require("Core")
+  local profession = ProfessionRegistry.by_key[self.panel_profession_key] or ProfessionRegistry.by_key.alchemy
+  if profession.key == "alchemy" then
+    self:refresh_current_alchemy_recipe_snapshot()
+  else
+    self.adapter:capture_open_profession_snapshot(profession)
+  end
   local now = self.adapter.environment.now
   local price_read_at = type(now) == "function" and now() or nil
   local current_inventory = self.adapter:capture_backpack_inventory()
@@ -56,7 +90,7 @@ function Entry:build_crafting_panel_model()
   )
   local pool = core.build_account_material_pool(preview)
   if pool.status ~= "ok" then pool = { status = "ok", items = {} } end
-  local catalog = self.adapter:read_alatradeskill_recipes()
+  local catalog = self.adapter:read_alatradeskill_recipes(profession)
   local item_ids, seen = {}, {}
   if catalog.status == "ok" then
     for _, recipe in ipairs(catalog.recipes) do
@@ -71,8 +105,20 @@ function Entry:build_crafting_panel_model()
       end
     end
   end
+  local current_owner_id = self.adapter:get_current_owner().owner_id
+  local snapshots = (self.adapter:get_db() or {}).profession_snapshots or {}
+  local profession_state = ProfessionService.resolve_profession_state(
+    snapshots, current_owner_id, profession.key, profession.secondary == true
+  )
+  local learned_recipe_ids = {}
+  if profession_state.crafter then
+    for recipe_id in pairs(profession_state.crafter.recipes or {}) do learned_recipe_ids[recipe_id] = true end
+  elseif profession.key == "alchemy" then
+    learned_recipe_ids = core.collect_learned_recipe_ids(self.adapter:get_db(), "炼金术")
+    profession_state = { status = "current", legacy = true }
+  end
   local model_input = {
-    learned_recipe_ids = core.collect_learned_recipe_ids(self.adapter:get_db(), "炼金术"),
+    learned_recipe_ids = learned_recipe_ids,
     filter = self.panel_filter,
     selected_recipe_id = self.panel_selected_recipe_id,
     prices = self.adapter:read_auctionator_prices(item_ids),
@@ -81,8 +127,11 @@ function Entry:build_crafting_panel_model()
     sort_mode = self.panel_sort_mode,
     investment_copper = self.panel_investment_copper,
     max_crafts = self.panel_max_crafts,
-    current_owner_id = self.adapter:get_current_owner().owner_id,
+    current_owner_id = current_owner_id,
     price_read_at = price_read_at,
+    profession = profession,
+    profession_state = profession_state,
+    professions = self:build_profession_tabs(current_owner_id),
   }
   if catalog.status == "ok" then model_input.catalog = catalog end
   local model = core.build_crafting_panel_model(model_input)

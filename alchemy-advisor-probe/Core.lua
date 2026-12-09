@@ -500,6 +500,14 @@ function Core.build_crafting_panel_model(input)
   if type(input) ~= "table" or type(input.pool) ~= "table" then
     return { status = "invalid", professions = Core.PANEL_PROFESSIONS, recipes = {} }
   end
+  local profession = input.profession
+  local profession_state = input.profession_state or { status = "current" }
+  if profession_state.status == "unavailable" then
+    return {
+      status = "unavailable", professions = input.professions or Core.PANEL_PROFESSIONS, recipes = {},
+      profession = profession, profession_state = profession_state,
+    }
+  end
   local craft_count = input.craft_count or 1
   local catalog = input.catalog or { status = "ok", recipes = {
     { recipe_id = 1251743, name = "修补药水", product_item_id = 250946, output_count = 1, materials = Core.REPAIR_POTION_MATERIALS },
@@ -574,7 +582,8 @@ function Core.build_crafting_panel_model(input)
   end
   if not selected_found then selected_recipe_id = recipes[1] and recipes[1].recipe_id or nil end
   return {
-    status = "ok", professions = Core.PANEL_PROFESSIONS, recipes = recipes,
+    status = "ok", professions = input.professions or Core.PANEL_PROFESSIONS, recipes = recipes,
+    profession = profession, profession_state = profession_state,
     filter = filter, selected_recipe_id = selected_recipe_id, sort_mode = sort_mode, investment_copper = investment_copper, max_crafts = max_crafts,
     price_read_at = input.price_read_at,
   }
