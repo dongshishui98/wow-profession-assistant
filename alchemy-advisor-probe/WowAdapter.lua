@@ -586,11 +586,15 @@ function Adapter:read_account_asset_snapshots()
       current.availability.mail = "unavailable"
     elseif type(mail) == "table" then
       local raw = {}
-      if append_asset_container_items(environment, raw, mail.items or mail.attachments or {}) then
+      local attachments = mail.items
+      if attachments == nil then attachments = mail.attachments end
+      if append_asset_container_items(environment, raw, attachments) then
         current.mail, current.availability.mail = sort_asset_items(environment, raw), "available"
         local cash = mail.cash_copper or mail.money
         if valid_nonnegative_number(cash) then current.mail_cash_copper, current.availability.mail_cash = cash, "available" end
       else current.availability.mail = "incompatible" end
+    elseif mail ~= nil then
+      current.availability.mail = "incompatible"
     end
   end
 

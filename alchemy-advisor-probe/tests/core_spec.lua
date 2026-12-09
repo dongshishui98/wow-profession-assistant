@@ -2728,6 +2728,18 @@ test("marks scalar live container entries incompatible without crashing", functi
   assert_equal("incompatible", result.characters["Player-main"].availability.bank)
 end)
 
+test("marks malformed live mail payloads incompatible", function()
+  local function availability_for(mail)
+    return Adapter.new({
+      get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+      get_mail_assets = function() return mail end,
+    }):read_account_asset_snapshots().characters["Player-main"].availability.mail
+  end
+
+  assert_equal("incompatible", availability_for("corrupt"))
+  assert_equal("incompatible", availability_for({ items = false }))
+end)
+
 test("marks current bag data incompatible when a populated slot cannot be normalized", function()
   local result = Adapter.new({
     get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
