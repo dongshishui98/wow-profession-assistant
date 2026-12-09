@@ -21,6 +21,7 @@ function Entry.new(environment)
     panel_max_crafts = 50,
     panel_selected_recipe_id = nil,
     panel_profession_key = "alchemy",
+    panel_page = "crafting",
   }, Entry)
   entry.adapter:watch_auctionator_full_scan(function(captured_at)
     entry:record_full_scan_market_prices(captured_at)
@@ -36,6 +37,7 @@ function Entry.new(environment)
     entry.panel.on_recipe_selected = function(recipe_id) entry:select_panel_recipe(recipe_id) end
     entry.panel.on_source_location_selected = function(source) entry:open_source_location(source) end
     entry.panel.on_profession_selected = function(key) entry:set_panel_profession(key) end
+    entry.panel.on_asset_selected = function() entry:set_panel_page("assets") end
   end
   return entry
 end
@@ -71,7 +73,7 @@ function Entry:build_asset_page_model()
   local owner = self.adapter:get_current_owner()
   local now = type(self.adapter.environment.now) == "function" and self.adapter.environment.now() or nil
   local snapshots = self.adapter:read_account_asset_snapshots()
-  return AssetPageService.build_asset_page_model({
+  local model = AssetPageService.build_asset_page_model({
     snapshots = snapshots,
     current_owner_id = owner.owner_id,
     valuations = self.adapter:read_auctionator_prices(Entry.asset_item_ids(snapshots)),
@@ -79,6 +81,20 @@ function Entry:build_asset_page_model()
     profession_snapshots = db.profession_snapshots,
     now = now,
   })
+  model.page = "assets"
+  return model
+end
+
+function Entry:set_panel_page(page)
+  if page ~= "crafting" and page ~= "assets" then return { status = "invalid_page" } end
+  self.panel_page = page
+  if page == "assets" then
+    local model = self:build_asset_page_model()
+    if self.panel and type(self.panel.render_asset) == "function" then self.panel:render_asset(model)
+    elseif self.panel and type(self.panel.render) == "function" then self.panel:render(model) end
+    return model
+  end
+  return self:render_crafting_panel()
 end
 
 function Entry:build_profession_tabs(current_owner_id)
@@ -100,6 +116,7 @@ end
 function Entry:set_panel_profession(key)
   if not ProfessionRegistry.by_key[key] then return { status = "invalid_profession" } end
   self.panel_profession_key = key
+  self.panel_page = "crafting"
   self.panel_selected_recipe_id = nil
   return self:render_crafting_panel()
 end
@@ -199,6 +216,7 @@ end
 
 function Entry:render_crafting_panel()
   local model = self:build_crafting_panel_model()
+  model.page = "crafting"
   self.panel_selected_recipe_id = model.selected_recipe_id
   if self.panel and type(self.panel.render) == "function" then self.panel:render(model) end
   return model
@@ -235,7 +253,8 @@ function Entry:select_panel_recipe(recipe_id)
 end
 
 function Entry:toggle_crafting_panel()
-  local model = self:build_crafting_panel_model()
+  local model = self.panel_page == "assets" and self:build_asset_page_model() or self:build_crafting_panel_model()
+  model.page = self.panel_page
   if self.panel and type(self.panel.toggle) == "function" then
     self.panel:toggle(model)
   else

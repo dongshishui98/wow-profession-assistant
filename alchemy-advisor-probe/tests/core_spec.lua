@@ -2957,4 +2957,51 @@ test("entry sends an empty price request and records no unrelated history withou
   assert_equal(nil, db.asset_market_history)
 end)
 
+test("formats asset tab overview and unvalued items without treating missing prices as zero", function()
+  local overview = Panel.asset_overview_lines({
+    status = "partial",
+    topbar = { total_asset_value = 123456, cash = 10000, auction_value = 20000, bags_value = 30000, bank_value = 40000, mail_value = 23456, unvalued = { kind_count = 2 } },
+  })
+  assert_equal("总资产：12g 34s 56c", overview[1])
+  assert_equal("现金：1g 0s 0c  在售一口价：2g 0s 0c", overview[2])
+  assert_equal("背包：3g 0s 0c  银行：4g 0s 0c  邮件：2g 34s 56c", overview[3])
+  assert_equal("待扫描：2 种核心物品", overview[4])
+  assert_equal("资产数据不完整；请查看来源状态", overview[5])
+  assert_equal("待扫描", Panel.asset_item_line({ name = "未知药水", quantity = 1, pricing_state = "unvalued" }).price)
+end)
+
+test("keeps the asset tab separate from profession selection and switches entry rendering", function()
+  local rendered = {}
+  local entry = Entry.new({ db = {}, panel = {
+    render = function(_, model) rendered[#rendered + 1] = model.page end,
+    render_asset = function(_, model) rendered[#rendered + 1] = model.page end,
+  }, print = function() end,
+  })
+  entry.adapter.read_account_asset_snapshots = function() return { status = "unavailable", characters = {} } end
+  entry.adapter.get_current_owner = function() return { owner_id = "main" } end
+
+  local model = entry:set_panel_page("assets")
+
+  assert_equal("assets", entry.panel_page)
+  assert_equal("assets", model.page)
+  assert_equal("assets", rendered[1])
+  assert_equal("invalid_page", entry:set_panel_page("other").status)
+end)
+
+test("tracks asset owner collapse and calculates nearest chart hover point", function()
+  local panel = Panel.new({})
+  local character = { owner_id = "alt", expanded = false }
+  assert_equal(false, panel:asset_owner_expanded(character))
+  panel:toggle_asset_owner("alt")
+  assert_equal(true, panel:asset_owner_expanded(character))
+  local point = Panel.asset_hover_point({
+    { timestamp = 100, price = 10, kind = "weekly_average" },
+    { timestamp = 200, price = 30, kind = "scan" },
+    { timestamp = 300, price = 20, kind = "scan" },
+  }, 48, 100)
+  assert_equal(200, point.timestamp)
+  assert_equal("scan", point.kind)
+  assert_equal(30, point.price)
+end)
+
 finish()

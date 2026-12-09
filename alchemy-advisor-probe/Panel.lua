@@ -37,13 +37,69 @@ function Panel.format_timestamp(value)
   return date("%Y-%m-%d %H:%M:%S", value)
 end
 
+function Panel.asset_overview_lines(model)
+  model = model or {}
+  local topbar = model.topbar or {}
+  local state = model.status
+  if state == "unavailable" then return { "资产数据不可用：尚未读取到兼容的角色资产快照" } end
+  if state == "incompatible" then return { "资产数据不兼容：请更新依赖后重新扫描" } end
+  local unvalued = topbar.unvalued or {}
+  local lines = {
+    "总资产：" .. plain_money(topbar.total_asset_value),
+    "现金：" .. plain_money(topbar.cash) .. "  在售一口价：" .. plain_money(topbar.auction_value),
+    "背包：" .. plain_money(topbar.bags_value) .. "  银行：" .. plain_money(topbar.bank_value) .. "  邮件：" .. plain_money(topbar.mail_value),
+  }
+  if (unvalued.kind_count or 0) > 0 then lines[#lines + 1] = "待扫描：" .. unvalued.kind_count .. " 种核心物品" end
+  if state == "partial" then lines[#lines + 1] = "资产数据不完整；请查看来源状态" end
+  return lines
+end
+
+function Panel.asset_item_line(item)
+  item = item or {}
+  return {
+    name = item.name or ("物品 #" .. tostring(item.item_id or "?")), quantity = tostring(item.quantity or 0),
+    price = item.pricing_state == "unvalued" and "待扫描" or plain_money(item.unit_price),
+    value = item.pricing_state == "unvalued" and "—" or plain_money(item.current_value),
+    auctions = tostring(item.auction_quantity or 0),
+  }
+end
+
+function Panel.asset_hover_point(points, cursor_x, width)
+  if type(points) ~= "table" or #points == 0 then return nil end
+  width = tonumber(width) or 1
+  if width <= 0 then width = 1 end
+  local first, last = points[1].timestamp, points[#points].timestamp
+  if type(first) ~= "number" or type(last) ~= "number" then return points[1] end
+  local target = first + (last - first) * math.max(0, math.min(1, (tonumber(cursor_x) or 0) / width))
+  local closest = points[1]
+  for _, point in ipairs(points) do
+    if math.abs(point.timestamp - target) < math.abs(closest.timestamp - target) then closest = point end
+  end
+  return closest
+end
+
 local function market_value(recipe, key)
   if not recipe.market or not recipe.market.complete or recipe.market[key] == nil then return "--" end
   return money(recipe.market[key])
 end
 
 function Panel.new(environment)
-  return setmetatable({ environment = environment, craft_count = 1, expanded_source_kinds = {} }, Panel)
+  return setmetatable({ environment = environment, craft_count = 1, expanded_source_kinds = {}, asset_expanded_owners = {} }, Panel)
+end
+
+function Panel:asset_owner_expanded(character)
+  if not character then return false end
+  local override = self.asset_expanded_owners[character.owner_id]
+  return override == nil and character.expanded == true or override == true
+end
+
+function Panel:toggle_asset_owner(owner_id)
+  if owner_id == nil then return end
+  local current = false
+  for _, character in ipairs((self.asset_model and self.asset_model.characters) or {}) do
+    if character.owner_id == owner_id then current = self:asset_owner_expanded(character); break end
+  end
+  self.asset_expanded_owners[owner_id] = not current
 end
 
 function Panel.source_container(panel_frame)
@@ -148,6 +204,12 @@ function Panel:ensure_frame()
     end)
     frame.tabs[index] = tab
   end
+  local asset_tab = create("Button", nil, frame, "UIPanelButtonTemplate")
+  asset_tab:SetSize(78, 24); asset_tab:SetPoint("TOPRIGHT", -18, -48); asset_tab:SetText("资产")
+  asset_tab:SetScript("OnClick", function()
+    if self.on_asset_selected then self.on_asset_selected() end
+  end)
+  frame.asset_tab = asset_tab
   local left = create("Frame", nil, frame, "BackdropTemplate")
   left:SetPoint("TOPLEFT", 14, -82); left:SetSize(490, Panel.layout.column_height)
   left:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
@@ -271,6 +333,7 @@ function Panel:ensure_frame()
     if self.on_full_scan_requested then self.on_full_scan_requested() end
   end)
   frame.full_scan = full_scan
+  self:ensure_asset_frames(frame)
   frame:Hide()
   self.frame = frame
   return frame
@@ -282,6 +345,157 @@ function Panel:selected_recipe()
     if recipe.recipe_id == self.model.selected_recipe_id then return recipe end
   end
   return self.model.recipes and self.model.recipes[1] or nil
+end
+
+function Panel:ensure_asset_frames(frame)
+  if frame.asset_left then return end
+  local create = self.environment.create_frame
+  if type(create) ~= "function" then return end
+  local overview = create("Frame", nil, frame, "BackdropTemplate")
+  overview:SetPoint("TOPLEFT", 14, -80); overview:SetSize(1092, 78)
+  overview:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+  overview.lines = {}
+  for index = 1, 5 do
+    local text = overview:CreateFontString(nil, "OVERLAY", index == 1 and "GameFontHighlight" or "GameFontHighlightSmall")
+    text:SetPoint("TOPLEFT", 14, -8 - (index - 1) * 14); text:SetJustifyH("LEFT"); text:SetWidth(1060)
+    overview.lines[index] = text
+  end
+  frame.asset_overview = overview
+
+  local left = create("Frame", nil, frame, "BackdropTemplate")
+  left:SetPoint("TOPLEFT", 14, -166); left:SetSize(600, 524)
+  left:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+  local title = left:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  title:SetPoint("TOPLEFT", 12, -12); title:SetText("角色资产（数量 / 最低单价 / 货值 / 挂单）")
+  left.title, left.rows = title, {}
+  frame.asset_left = left
+
+  local right = create("Frame", nil, frame, "BackdropTemplate")
+  right:SetPoint("TOPLEFT", 628, -166); right:SetSize(478, 524)
+  right:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+  local detail = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  detail:SetPoint("TOPLEFT", 14, -14); detail:SetWidth(448); detail:SetJustifyH("LEFT")
+  local chart = create("Frame", nil, right, "BackdropTemplate")
+  chart:SetPoint("TOPLEFT", 14, -150); chart:SetSize(448, 180)
+  chart:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 8 })
+  chart:SetBackdropColor(0, 0, 0, .22)
+  chart.label = chart:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  chart.label:SetPoint("TOPLEFT", 8, -8); chart.label:SetWidth(432); chart.label:SetJustifyH("LEFT")
+  chart.hover = chart:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  chart.hover:SetPoint("BOTTOMLEFT", 8, 8); chart.hover:SetWidth(432); chart.hover:SetJustifyH("LEFT")
+  chart:SetScript("OnEnter", function(widget) self:render_asset_hover(widget, 0) end)
+  chart:SetScript("OnMouseMove", function(widget)
+    local x = type(GetCursorPosition) == "function" and GetCursorPosition() or 0
+    self:render_asset_hover(widget, x % 448)
+  end)
+  right.detail, right.chart = detail, chart
+  frame.asset_right = right
+  overview:Hide(); left:Hide(); right:Hide()
+end
+
+function Panel:asset_selected_item()
+  if self.asset_selected_override then return self.asset_selected_override end
+  local selected_id = self.asset_selected_item_id
+  if not selected_id then return nil end
+  for _, character in ipairs((self.asset_model and self.asset_model.characters) or {}) do
+    for _, group in ipairs(character.groups or {}) do
+      for _, item in ipairs(group.items or {}) do if item.item_id == selected_id then return item end end
+    end
+    for _, item in ipairs(character.unvalued_items or {}) do if item.item_id == selected_id then return item end end
+  end
+end
+
+function Panel:render_asset_hover(chart, cursor_x)
+  local item = self:asset_selected_item()
+  local point = item and Panel.asset_hover_point(item.history and item.history.hover_points, cursor_x, 448)
+  if not point then chart.hover:SetText("暂无可显示的价格历史") return end
+  local kind = point.kind == "weekly_average" and "weekly 周均" or "raw 扫描"
+  chart.hover:SetText(Panel.format_timestamp(point.timestamp) .. "  " .. plain_money(point.price) .. "  " .. kind)
+end
+
+function Panel:render_asset(model)
+  self.asset_model, self.model = model, model
+  local frame = self:ensure_frame()
+  if not frame or not frame.asset_left then return end
+  frame.asset_overview:Show(); frame.asset_left:Show(); frame.asset_right:Show()
+  frame.filter:Hide(); frame.sort:Hide(); frame.investment:Hide(); frame.max_crafts:Hide(); frame.price_timestamp:Hide()
+  for _, row in ipairs(frame.recipe_rows) do row:Hide() end
+  frame.detail_container:Hide()
+  for _, tab in ipairs(frame.tabs) do tab:UnlockHighlight() end
+  frame.asset_tab:LockHighlight()
+  local overview = Panel.asset_overview_lines(model)
+  for index, line in ipairs(frame.asset_overview.lines) do line:SetText(overview[index] or ""); if overview[index] then line:Show() else line:Hide() end end
+  local row_index, y = 0, -36
+  local function add_row(text, item, owner_id, muted)
+    row_index = row_index + 1
+    local row = frame.asset_left.rows[row_index]
+    if not row then
+      row = self.environment.create_frame("Button", nil, frame.asset_left, "BackdropTemplate")
+      row:SetSize(576, 20); row:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+      row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      row.text:SetPoint("LEFT", 4, 0); row.text:SetWidth(568); row.text:SetJustifyH("LEFT")
+      row:SetScript("OnClick", function(button)
+        if button.owner_id then self:toggle_asset_owner(button.owner_id)
+        elseif button.item_id then
+          self.asset_selected_item_id, self.asset_selected_override = button.item_id, button.asset_item
+          if self.on_asset_item_selected then self.on_asset_item_selected(button.item_id) end
+        end
+        self:render_asset(self.asset_model)
+      end)
+      frame.asset_left.rows[row_index] = row
+    end
+    row:ClearAllPoints(); row:SetPoint("TOPLEFT", 12, y); row.text:SetText(text); row.item_id, row.owner_id, row.asset_item = item and item.item_id or nil, owner_id, item
+    row:SetAlpha(muted and .62 or 1); row:Show(); y = y - 22
+  end
+  if model.status == "unavailable" or model.status == "incompatible" then
+    add_row("没有可安全显示的资产数据", nil, nil, true)
+  else
+    for _, character in ipairs(model.characters or {}) do
+      local expanded = self:asset_owner_expanded(character)
+      add_row((expanded and "▼ " or "▶ ") .. character.owner_label .. "  " .. plain_money(character.preview and character.preview.total_value), nil, character.owner_id)
+      if expanded then
+        for _, group in ipairs(character.groups or {}) do
+          add_row("  " .. ({ materials = "材料", products = "制成品", consumables = "消耗品", other = "其他" })[group.kind] .. "：" .. plain_money(group.value), nil, nil, true)
+          for _, item in ipairs(group.items or {}) do
+            local line = Panel.asset_item_line(item)
+            add_row("    " .. line.name .. " ×" .. line.quantity .. "  " .. line.price .. "  " .. line.value .. "  挂单 " .. line.auctions, item)
+          end
+        end
+        if #(character.unvalued_items or {}) > 0 then
+          add_row("  待扫描核心物品（展开后请完整扫描拍卖行）", nil, nil, true)
+          for _, item in ipairs(character.unvalued_items) do add_row("    " .. (item.name or "未知物品") .. " ×" .. tostring(item.quantity or 0) .. "  待扫描", item, nil, true) end
+        end
+      end
+    end
+    add_row("近7日涨幅前5（点击查看曲线）", nil, nil, true)
+    for _, mover in ipairs(model.movers and model.movers.gainers or {}) do
+      add_row("  ↑ " .. (mover.name or ("#" .. mover.item_id)) .. string.format(" +%.1f%%", mover.change_percent), mover)
+    end
+    add_row("近7日跌幅前5（点击查看曲线）", nil, nil, true)
+    for _, mover in ipairs(model.movers and model.movers.losers or {}) do
+      add_row("  ↓ " .. (mover.name or ("#" .. mover.item_id)) .. string.format(" %.1f%%", mover.change_percent), mover)
+    end
+  end
+  for index = row_index + 1, #frame.asset_left.rows do frame.asset_left.rows[index]:Hide() end
+  local item = self:asset_selected_item()
+  if not item then
+    frame.asset_right.detail:SetText("选择左侧物品以查看背包/银行/邮件/挂单来源与价格历史")
+    frame.asset_right.chart.label:SetText("价格曲线：暂无选择")
+    frame.asset_right.chart.hover:SetText("")
+  else
+    local pricing_state = item.pricing_state or (item.last_price and "historical") or "unvalued"
+    local unit_price = item.unit_price or item.last_price
+    local source = item.source_distribution or {}
+    local source_text = {}
+    for _, key in ipairs({ "bags", "character_bank", "mail", "auctions" }) do
+      local value = source[key]
+      if type(value) == "table" then value = value.quantity end
+      source_text[#source_text + 1] = ({ bags = "背包", character_bank = "银行", mail = "邮件", auctions = "挂单" })[key] .. "：" .. tostring(value or 0)
+    end
+    frame.asset_right.detail:SetText((item.name or "未知物品") .. "\n定价状态：" .. (pricing_state == "unvalued" and "待扫描" or pricing_state) .. "\n最低单价：" .. (pricing_state == "unvalued" and "待扫描" or plain_money(unit_price)) .. "\n当前货值：" .. (type(item.current_value) == "number" and plain_money(item.current_value) or "—") .. "\n" .. table.concat(source_text, "  "))
+    frame.asset_right.chart.label:SetText("价格曲线：" .. #(item.history and item.history.hover_points or {}) .. " 个点（移动鼠标查看 raw/weekly）")
+    self:render_asset_hover(frame.asset_right.chart, 0)
+  end
 end
 
 function Panel:render_recipe_sources(frame, recipe, detail_height)
@@ -426,9 +640,13 @@ function Panel:toggle(model)
 end
 
 function Panel:render(model)
+  if model and model.page == "assets" then return self:render_asset(model) end
   self.model = model
   local frame = self:ensure_frame()
   if not frame or not model then return end
+  if frame.asset_overview then frame.asset_overview:Hide(); frame.asset_left:Hide(); frame.asset_right:Hide() end
+  frame.detail_container:Show(); frame.filter:Show(); frame.sort:Show(); frame.investment:Show(); frame.max_crafts:Show(); frame.price_timestamp:Show()
+  if frame.asset_tab then frame.asset_tab:UnlockHighlight() end
   frame.filter:SetText(model.filter == "all" and "全部配方 ▼" or "仅已学 ▼")
   local sort_labels = { profit_rate = "按利润率 ▼", after_tax_profit = "按税后利润 ▼", investment_profit = "按投入净利 ▼" }
   frame.sort:SetText(sort_labels[model.sort_mode] or sort_labels.profit_rate)
