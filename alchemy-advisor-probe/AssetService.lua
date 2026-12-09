@@ -100,6 +100,20 @@ function AssetService.prune_market_history(history, now)
   local retention_cutoff = now - MARKET_RETENTION_SECONDS
   local retained, raw_points, weekly = {}, {}, {}
 
+  local function add_to_week(point, captured_at, sample_count)
+    local week, started_at, ended_at = market_week_bounds(captured_at)
+    local group = weekly[week] or { count = 0, started_at = started_at, ended_at = ended_at }
+    weekly[week] = group
+    local count = sample_count or 1
+    local next_count = group.count + count
+    if group.average == nil then
+      group.average = point.price
+    else
+      group.average = group.average + (point.price - group.average) * (count / next_count)
+    end
+    group.count = next_count
+  end
+
   for _, point in ipairs(history) do
     if market_point_is_valid(point) then
       local point_time = market_point_time(point)
@@ -110,26 +124,24 @@ function AssetService.prune_market_history(history, now)
             source = point.source or "auctionator_full_scan",
           }
         elseif point.kind == "weekly_average" then
-          retained[#retained + 1] = {
-            kind = "weekly_average", started_at = point.started_at, ended_at = point.ended_at,
-            price = point.price,
-          }
+          local sample_count = type(point.sample_count) == "number"
+            and point.sample_count > 0 and point.sample_count % 1 == 0
+            and point.sample_count <= AssetService.MAX_MARKET_RAW_POINTS_PER_ITEM
+            and point.sample_count or 1
+          add_to_week(point, point.started_at or point.ended_at, sample_count)
         else
-          local week, started_at, ended_at = market_week_bounds(point.captured_at)
-          local group = weekly[week] or { total = 0, count = 0, started_at = started_at, ended_at = ended_at }
-          weekly[week] = group
-          group.total = group.total + point.price
-          group.count = group.count + 1
+          add_to_week(point, point.captured_at)
         end
       end
     end
   end
 
   for _, group in pairs(weekly) do
-    local price = group.total / group.count
+    local price = group.average
     if is_positive_finite(price) then
       retained[#retained + 1] = {
-        kind = "weekly_average", started_at = group.started_at, ended_at = group.ended_at, price = price,
+        kind = "weekly_average", started_at = group.started_at, ended_at = group.ended_at,
+        price = price, sample_count = group.count,
       }
     end
   end

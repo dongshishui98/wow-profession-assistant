@@ -150,6 +150,27 @@ test("compresses scans older than seven days into a natural-week average", funct
   assert_equal(now - 5 * day - 1, history[1].ended_at)
 end)
 
+test("merges existing and newly expired points into one weighted weekly average", function()
+  local day = 24 * 60 * 60
+  local now = 100 * day
+  local history = {
+    {
+      kind = "weekly_average", started_at = now - 12 * day, ended_at = now - 5 * day - 1,
+      price = 100, sample_count = 2,
+    },
+    { kind = "scan", captured_at = now - 9 * day, price = 400, source = "auctionator_full_scan" },
+  }
+
+  AssetService.prune_market_history(history, now)
+
+  assert_equal(1, #history)
+  assert_equal("weekly_average", history[1].kind)
+  assert_equal(200, history[1].price)
+  assert_equal(3, history[1].sample_count)
+  assert_equal(now - 12 * day, history[1].started_at)
+  assert_equal(now - 5 * day - 1, history[1].ended_at)
+end)
+
 test("removes market history older than ninety days and skips invalid prices", function()
   local day = 24 * 60 * 60
   local now = 100 * day
