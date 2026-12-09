@@ -114,7 +114,7 @@ local function build_character(character, input, item_info, summary, histories)
     if kind == "ignored" then return end
     local row = by_id[item_id] or {
       item_id = item_id, name = info.name, kind = kind, quantity = 0, auction_quantity = 0,
-      source_distribution = {}, current_value = 0,
+      physical_quantity = 0, source_distribution = {}, current_value = 0,
     }
     by_id[item_id] = row
     row.quantity = row.quantity + quantity
@@ -122,6 +122,8 @@ local function build_character(character, input, item_info, summary, histories)
     if source == "auctions" then
       row.auction_quantity = row.auction_quantity + quantity
       row.auction_value = (row.auction_value or 0) + (finite_positive(item.buyout_total) and item.buyout_total or 0)
+    else
+      row.physical_quantity = row.physical_quantity + quantity
     end
   end
   for _, source in ipairs(PHYSICAL_SOURCES) do
@@ -140,15 +142,26 @@ local function build_character(character, input, item_info, summary, histories)
       row.last_updated = quote.collected_at or quote.captured_at or input.captured_at
     elseif latest then
       row.unit_price, row.pricing_state, row.last_updated = latest.price, "historical", latest.kind == "weekly_average" and latest.ended_at or latest.captured_at
+    elseif (row.auction_value or 0) > 0 then
+      row.pricing_state = "listing"
     else
       row.pricing_state, row.last_updated = "unvalued", input.captured_at
     end
-    row.current_value = row.unit_price and row.quantity * row.unit_price or 0
+    row.current_value = (row.unit_price and row.physical_quantity * row.unit_price or 0) + (row.auction_value or 0)
     row.history = copy_history(histories[row.item_id])
     row.source_distribution = summary.item_sources[row.item_id] or row.source_distribution
-    if row.pricing_state == "unvalued" then
-      unvalued_items[#unvalued_items + 1] = row
-    else
+    if not row.unit_price and row.physical_quantity > 0 then
+      local pending = {}
+      for key, value in pairs(row) do pending[key] = value end
+      pending.quantity, pending.auction_quantity, pending.auction_value, pending.current_value = row.physical_quantity, 0, 0, 0
+      pending.pricing_state = "unvalued"
+      pending.source_distribution = {}
+      for _, source in ipairs(PHYSICAL_SOURCES) do
+        if row.source_distribution[source] then pending.source_distribution[source] = row.source_distribution[source] end
+      end
+      unvalued_items[#unvalued_items + 1] = pending
+    end
+    if row.current_value > 0 then
       groups[row.kind] = groups[row.kind] or { kind = row.kind, items = {}, value = 0, quantity = 0 }
       local group = groups[row.kind]
       group.items[#group.items + 1] = row

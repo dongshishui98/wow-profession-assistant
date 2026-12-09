@@ -2873,6 +2873,36 @@ test("values other assets from live prices or history and keeps unpriced assets 
   assert_equal("unvalued", model.characters[1].unvalued_items[1].pricing_state)
 end)
 
+test("uses actual listing buyouts for character previews without hiding unpriced physical stock", function()
+  local model = AssetPageService.build_asset_page_model({
+    current_owner_id = "main", now = 1000,
+    snapshots = { status = "partial", captured_at = 999, characters = {
+      main = { owner_id = "main", owner_label = "主号", cash_copper = 10,
+        bags = {
+          { item_id = 401, quantity = 2, name = "已估价装备", class_name = "Armor", tradable = true },
+          { item_id = 403, quantity = 4, name = "待扫描混合装备", class_name = "Armor", tradable = true },
+        },
+        auctions = {
+          { item_id = 401, quantity = 5, buyout_total = 100, name = "已估价装备", class_name = "Armor", tradable = true },
+          { item_id = 402, quantity = 3, buyout_total = 60, name = "仅挂单装备", class_name = "Armor", tradable = true },
+          { item_id = 403, quantity = 2, buyout_total = 30, name = "待扫描混合装备", class_name = "Armor", tradable = true },
+        },
+      },
+    } },
+    valuations = { [401] = { status = "ok", unit_price_copper = 7, collected_at = 1000 } },
+  })
+
+  assert_equal(214, model.topbar.total_asset_value)
+  assert_equal(190, model.topbar.auction_value)
+  assert_equal(214, model.characters[1].preview.total_value)
+  assert_equal(1, model.topbar.unvalued.kind_count)
+  assert_equal(403, model.topbar.unvalued.items[1].item_id)
+  assert_equal(4, model.topbar.unvalued.items[1].quantity)
+  assert_equal(1, #model.characters[1].unvalued_items)
+  assert_equal(403, model.characters[1].unvalued_items[1].item_id)
+  assert_equal(4, model.characters[1].unvalued_items[1].quantity)
+end)
+
 test("builds an asset page with current character first, grouped priorities, and unvalued items", function()
   local model = AssetPageService.build_asset_page_model({
     current_owner_id = "main", now = 1000,
