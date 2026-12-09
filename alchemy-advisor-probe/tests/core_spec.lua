@@ -2701,6 +2701,21 @@ test("marks malformed cached container shapes incompatible per source", function
   assert_equal("incompatible", availability.mail)
 end)
 
+test("marks scalar top-level cached sources incompatible", function()
+  local result = Adapter.new({
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    syndicator = { API = {
+      GetAllCharacters = function() return { "小号-无限" } end,
+      GetByCharacterFullName = function() return { bags = "corrupt", bank = "corrupt", bankTabs = "also corrupt", mail = "corrupt" } end,
+    } },
+  }):read_account_asset_snapshots()
+
+  local availability = result.characters["小号-无限"].availability
+  assert_equal("incompatible", availability.bags)
+  assert_equal("incompatible", availability.bank)
+  assert_equal("incompatible", availability.mail)
+end)
+
 test("marks scalar live container entries incompatible without crashing", function()
   local result = Adapter.new({
     get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,

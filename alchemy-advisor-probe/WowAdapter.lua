@@ -611,24 +611,24 @@ function Adapter:read_account_asset_snapshots()
           local bank_valid = append_asset_container_items(environment, bank_items, cached.bank)
             and append_asset_container_items(environment, bank_items, cached.bankTabs)
           local mail_valid = append_asset_container_items(environment, mail_items, cached.mail)
-          if type(cached.bags) == "table" then
+          if cached.bags ~= nil then
             if bags_valid and (not is_current or character.availability.bags ~= "available") then
               character.bags, character.availability.bags = sort_asset_items(environment, bags), "available"
-            elseif not bags_valid then
+            elseif not bags_valid or type(cached.bags) ~= "table" then
               character.availability.bags = "incompatible"
             end
           end
-          if type(cached.bank) == "table" or type(cached.bankTabs) == "table" then
+          if cached.bank ~= nil or cached.bankTabs ~= nil then
             if bank_valid and (not is_current or character.availability.bank ~= "available") then
               character.bank, character.availability.bank = sort_asset_items(environment, bank_items), "available"
-            elseif not bank_valid then
+            elseif not bank_valid or (type(cached.bank) ~= "table" and type(cached.bankTabs) ~= "table") then
               character.availability.bank = "incompatible"
             end
           end
-          if type(cached.mail) == "table" then
+          if cached.mail ~= nil then
             if mail_valid and (not is_current or character.availability.mail ~= "available") then
               character.mail, character.availability.mail = sort_asset_items(environment, mail_items), "available"
-            elseif not mail_valid then
+            elseif not mail_valid or type(cached.mail) ~= "table" then
               character.availability.mail = "incompatible"
             end
           end
