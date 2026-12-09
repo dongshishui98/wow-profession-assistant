@@ -214,6 +214,63 @@ test("treats zero and negative unit prices as unvalued core items", function()
   assert_equal(200, summary.unvalued_items[2].item_id)
 end)
 
+test("normalizes contiguous and sparse scalar item mappings", function()
+  local summary = AssetService.build_summary({
+    characters = {
+      { owner_id = "main", bags = { [1] = 2, [2] = 3, [9] = 4 } },
+    },
+    items = {
+      [1] = { class_name = "Trade Goods", tradable = true },
+      [2] = { class_name = "Trade Goods", tradable = true },
+      [9] = { class_name = "Consumable", tradable = true },
+    },
+    valuations = {
+      [1] = { unit_price_copper = 5 },
+      [2] = { unit_price_copper = 4 },
+      [9] = { unit_price_copper = 3 },
+    },
+  })
+
+  assert_equal(34, summary.topbar.bags_value)
+  assert_equal(5, summary.characters[1].categories.materials.quantity)
+  assert_equal(4, summary.characters[1].categories.consumables.quantity)
+  assert_equal(4, summary.item_sources[9].bags.quantity)
+end)
+
+test("does not mutate source entries or item metadata supplied by the caller", function()
+  local item_info = { [100] = { class_name = "Trade Goods", tradable = true } }
+  local bags = { [100] = 2 }
+  AssetService.build_summary({
+    characters = { { owner_id = "main", bags = bags } },
+    items = item_info,
+    valuations = { [100] = { unit_price_copper = 5 } },
+  })
+
+  assert_equal(nil, item_info[100].item_id)
+  assert_equal(2, bags[100])
+end)
+
+test("accepts only finite positive cash and monetary values", function()
+  local summary = AssetService.build_summary({
+    characters = {
+      { owner_id = "valid", cash = 10, mail_cash = 5 },
+      { owner_id = "zero", cash = 0, mail_cash = 0 },
+      { owner_id = "negative", cash = -1, mail_cash = -2 },
+      { owner_id = "nan", cash = 0 / 0, mail_cash = 0 / 0 },
+      { owner_id = "infinite", cash = math.huge, mail_cash = math.huge,
+        bags = { { item_id = 100, quantity = 1 } },
+        auctions = { { item_id = 100, quantity = 1, buyout_total = math.huge } } },
+    },
+    items = { [100] = { class_name = "Trade Goods", tradable = true } },
+    valuations = { [100] = { unit_price_copper = math.huge } },
+  })
+
+  assert_equal(15, summary.topbar.cash)
+  assert_equal(0, summary.topbar.auction_value)
+  assert_equal(0, summary.topbar.bags_value)
+  assert_equal(1, #summary.unvalued_items)
+end)
+
 test("builds and deduplicates unlearned recipe acquisition sources", function()
   local result = RecipeSourceService.resolve({
     recipe_id = 9001,

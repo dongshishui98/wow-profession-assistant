@@ -28,16 +28,22 @@ local function sorted_values(values, less)
   return result
 end
 
+local function is_positive_finite(value)
+  return type(value) == "number" and value > 0 and value < math.huge
+end
+
 local function source_entries(source)
   local entries = {}
   if type(source) ~= "table" then return entries end
-  if #source > 0 then
-    for _, item in ipairs(source) do entries[#entries + 1] = item end
-  else
-    for item_id, item in pairs(source) do
-      if type(item) == "number" then item = { item_id = item_id, quantity = item } end
-      if type(item) == "table" and item.item_id == nil then item.item_id = item_id end
-      entries[#entries + 1] = item
+  for item_id, item in pairs(source) do
+    if type(item) == "number" then
+      entries[#entries + 1] = { item_id = item_id, quantity = item }
+    elseif type(item) == "table" then
+      entries[#entries + 1] = {
+        item_id = item.item_id or item_id,
+        quantity = item.quantity,
+        buyout_total = item.buyout_total,
+      }
     end
   end
   return entries
@@ -67,14 +73,12 @@ function AssetService.build_summary(input)
   local valuations = input.valuations or {}
 
   local function get_item(item_id)
-    local info = item_info[item_id] or { item_id = item_id }
-    if info.item_id == nil then info.item_id = item_id end
-    return info
+    return item_info[item_id] or { item_id = item_id }
   end
 
   local function price_for(item_id)
     local valuation = valuations[item_id]
-    if type(valuation) == "table" and type(valuation.unit_price_copper) == "number" and valuation.unit_price_copper > 0 then
+    if type(valuation) == "table" and is_positive_finite(valuation.unit_price_copper) then
       return valuation.unit_price_copper
     end
   end
@@ -98,8 +102,8 @@ function AssetService.build_summary(input)
     local row = {
       owner_id = owner_id,
       owner_label = character.owner_label or owner_id,
-      cash = (type(character.cash) == "number" and character.cash or 0)
-        + (type(character.mail_cash) == "number" and character.mail_cash or 0),
+      cash = (is_positive_finite(character.cash) and character.cash or 0)
+        + (is_positive_finite(character.mail_cash) and character.mail_cash or 0),
       categories = {
         materials = { kind = "materials", quantity = 0, value = 0, items = {} },
         products = { kind = "products", quantity = 0, value = 0, items = {} },
@@ -112,7 +116,7 @@ function AssetService.build_summary(input)
     for _, source in ipairs(PHYSICAL_SOURCES) do
       for _, item in ipairs(source_entries(sources[source])) do
         local item_id, quantity = item and item.item_id, item and item.quantity
-        if type(item_id) == "number" and type(quantity) == "number" and quantity > 0 then
+        if type(item_id) == "number" and is_positive_finite(quantity) then
           local info, kind = get_item(item_id), AssetService.classify_item(get_item(item_id))
           if CORE_KINDS[kind] then
             local unit_price = price_for(item_id)
@@ -143,9 +147,9 @@ function AssetService.build_summary(input)
     for _, listing in ipairs(source_entries(sources.auctions)) do
       local item_id, quantity = listing and listing.item_id, listing and listing.quantity
       local buyout = listing and listing.buyout_total
-      if type(buyout) == "number" and buyout > 0 then
+      if is_positive_finite(buyout) then
         summary.topbar.auction_value = summary.topbar.auction_value + buyout
-        if type(item_id) == "number" and type(quantity) == "number" and quantity > 0 then
+        if type(item_id) == "number" and is_positive_finite(quantity) then
           record_source(item_id, owner_id, "auctions", quantity, buyout)
         end
       end
