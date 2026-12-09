@@ -1,5 +1,6 @@
 local Adapter = _G.AlchemyAdvisorProbeAdapter or require("WowAdapter")
 local AssetService = _G.AlchemyAdvisorProbeAssetService or require("AssetService")
+local AssetPageService = _G.AlchemyAdvisorProbeAssetPageService or require("AssetPageService")
 local RecipeSourceService = _G.AlchemyAdvisorProbeRecipeSourceService or require("RecipeSourceService")
 local ProfessionRegistry = _G.AlchemyAdvisorProbeProfessionRegistry or require("ProfessionRegistry")
 local ProfessionService = _G.AlchemyAdvisorProbeProfessionService or require("ProfessionService")
@@ -43,6 +44,20 @@ function Entry:record_full_scan_market_prices(captured_at)
   local db = self.adapter:get_db() or self.db
   if type(db) ~= "table" then return end
   AssetService.record_market_scan(db, captured_at, self.adapter:read_auctionator_prices())
+end
+
+function Entry:build_asset_page_model()
+  local db = self.adapter:get_db() or self.db or {}
+  local owner = self.adapter:get_current_owner()
+  local now = type(self.adapter.environment.now) == "function" and self.adapter.environment.now() or nil
+  return AssetPageService.build_asset_page_model({
+    snapshots = self.adapter:read_account_asset_snapshots(),
+    current_owner_id = owner.owner_id,
+    valuations = self.adapter:read_auctionator_prices(),
+    asset_market_history = db.asset_market_history,
+    profession_snapshots = db.profession_snapshots,
+    now = now,
+  })
 end
 
 function Entry:build_profession_tabs(current_owner_id)

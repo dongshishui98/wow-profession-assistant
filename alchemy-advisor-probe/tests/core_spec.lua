@@ -3,6 +3,7 @@ package.path = "./alchemy-advisor-probe/?.lua;./alchemy-advisor-probe/tests/?.lu
 require("test_runner")
 local Core = require("Core")
 local AssetService = require("AssetService")
+local AssetPageService = require("AssetPageService")
 local RecipeSourceService = require("RecipeSourceService")
 local Adapter = require("WowAdapter")
 local Entry = require("WowEntry")
@@ -2789,6 +2790,104 @@ test("caps investment plans and defaults the panel to investment profit", functi
   assert_equal("investment_profit", entry.panel_sort_mode)
   assert_equal(50, entry.panel_max_crafts)
   assert_equal("invalid_max_crafts", entry:set_panel_max_crafts(0).status)
+end)
+
+test("builds an asset page with current character first, grouped priorities, and unvalued items", function()
+  local model = AssetPageService.build_asset_page_model({
+    current_owner_id = "main", now = 1000,
+    snapshots = { status = "partial", captured_at = 999, characters = {
+      alt = { owner_id = "alt", owner_label = "小号", bags = {
+        { item_id = 3, quantity = 5, name = "杂物", class_name = "Armor", tradable = true },
+      } },
+      main = { owner_id = "main", owner_label = "主号", cash_copper = 50, bags = {
+        { item_id = 1, quantity = 2, name = "草药", class_name = "Trade Goods", tradable = true },
+        { item_id = 2, quantity = 1, name = "未知药水", class_name = "Consumable", tradable = true },
+      }, bank = { { item_id = 1, quantity = 3, name = "草药", class_name = "Trade Goods", tradable = true } },
+        auctions = { { item_id = 1, quantity = 4, buyout_total = 80, name = "草药", class_name = "Trade Goods", tradable = true } },
+      },
+    } },
+    valuations = { [1] = { status = "ok", unit_price_copper = 10, collected_at = 1000 } },
+    profession_snapshots = { main = { profession_key = "alchemy" } },
+  })
+
+  assert_equal("partial", model.status)
+  assert_equal(180, model.topbar.total_asset_value)
+  assert_equal(50, model.topbar.cash)
+  assert_equal(80, model.topbar.auction_value)
+  assert_equal(50, model.topbar.bags_value + model.topbar.bank_value)
+  assert_equal(0, model.topbar.mail_value)
+  assert_equal(1, model.topbar.unvalued.kind_count)
+  assert_equal("main", model.characters[1].owner_id)
+  assert_equal(true, model.characters[1].expanded)
+  assert_equal(false, model.characters[2].expanded)
+  assert_equal("materials", model.characters[1].groups[1].kind)
+  assert_equal(true, model.characters[1].groups[1].profession_priority)
+  assert_equal("other", model.characters[2].unvalued_items[1].kind)
+  assert_equal(2, model.characters[1].unvalued_items[1].item_id)
+  assert_equal(1, model.characters[1].unvalued_items[1].quantity)
+  assert_equal(4, model.characters[1].groups[1].items[1].auction_quantity)
+  assert_equal("latest", model.characters[1].groups[1].items[1].pricing_state)
+  assert_equal("unvalued", model.characters[1].unvalued_items[1].pricing_state)
+end)
+
+test("exposes market history and material-prioritized movers without requiring live snapshots", function()
+  local model = AssetPageService.build_asset_page_model({
+    current_owner_id = "main", now = 8 * 24 * 60 * 60,
+    snapshots = { status = "partial", characters = {} },
+    item_info = {
+      [1] = { item_id = 1, name = "材料", class_name = "Trade Goods", tradable = true },
+      [2] = { item_id = 2, name = "药水", class_name = "Consumable", tradable = true },
+      [3] = { item_id = 3, name = "矿石", class_name = "Trade Goods", tradable = true },
+      [4] = { item_id = 4, name = "布料", class_name = "Trade Goods", tradable = true },
+    },
+    asset_market_history = {
+      [1] = {
+        { kind = "weekly_average", started_at = 0, ended_at = 100, price = 8, sample_count = 2 },
+        { kind = "scan", captured_at = 24 * 60 * 60, price = 10 },
+        { kind = "scan", captured_at = 8 * 24 * 60 * 60, price = 15 },
+      },
+      [2] = {
+        { kind = "scan", captured_at = 24 * 60 * 60, price = 10 },
+        { kind = "scan", captured_at = 8 * 24 * 60 * 60, price = 30 },
+      },
+      [3] = {
+        { kind = "scan", captured_at = 24 * 60 * 60, price = 20 },
+        { kind = "scan", captured_at = 8 * 24 * 60 * 60, price = 10 },
+      },
+      [4] = {
+        { kind = "scan", captured_at = 24 * 60 * 60, price = 100 },
+        { kind = "scan", captured_at = 8 * 24 * 60 * 60, price = 90 },
+      },
+    },
+  })
+
+  assert_equal(1, model.movers.gainers[1].item_id)
+  assert_equal(2, #model.movers.gainers)
+  assert_equal(3, model.movers.losers[1].item_id)
+  assert_equal(2, #model.item_history[1].raw_points)
+  assert_equal("scan", model.item_history[1].raw_points[1].kind)
+  assert_equal(1, #model.item_history[1].weekly_averages)
+  assert_equal(100, model.item_history[1].hover_points[1].timestamp)
+  assert_equal(8, model.item_history[1].hover_points[1].price)
+  assert_equal("weekly_average", model.item_history[1].hover_points[1].kind)
+end)
+
+test("entry builds the asset page model from live snapshots and saved market history", function()
+  local entry = Entry.new({
+    db = { asset_market_history = { [1] = {
+      { kind = "scan", captured_at = 1, price = 5 }, { kind = "scan", captured_at = 2, price = 10 },
+    } } },
+    now = function() return 2 end,
+    get_player_identity = function() return { guid = "main", name = "主号", realm = "无限" } end,
+    get_money = function() return 10 end,
+    print = function() end,
+  })
+
+  local model = entry:build_asset_page_model()
+
+  assert_equal("main", model.characters[1].owner_id)
+  assert_equal(10, model.topbar.cash)
+  assert_equal(2, #model.item_history[1].raw_points)
 end)
 
 finish()

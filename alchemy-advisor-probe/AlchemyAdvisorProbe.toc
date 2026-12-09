@@ -9,6 +9,7 @@
 
 Core.lua
 AssetService.lua
+AssetPageService.lua
 ProfessionRegistry.lua
 ProfessionService.lua
 RecipeSourceService.lua
