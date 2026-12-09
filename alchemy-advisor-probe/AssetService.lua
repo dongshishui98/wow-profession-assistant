@@ -74,7 +74,7 @@ function AssetService.build_summary(input)
 
   local function price_for(item_id)
     local valuation = valuations[item_id]
-    if type(valuation) == "table" and valuation.status == "ok" and type(valuation.unit_price_copper) == "number" then
+    if type(valuation) == "table" and type(valuation.unit_price_copper) == "number" then
       return valuation.unit_price_copper
     end
   end
@@ -141,9 +141,13 @@ function AssetService.build_summary(input)
     end
 
     for _, listing in ipairs(source_entries(sources.auctions)) do
+      local item_id, quantity = listing and listing.item_id, listing and listing.quantity
       local buyout = listing and listing.buyout_total
       if type(buyout) == "number" and buyout > 0 then
         summary.topbar.auction_value = summary.topbar.auction_value + buyout
+        if type(item_id) == "number" and type(quantity) == "number" and quantity > 0 then
+          record_source(item_id, owner_id, "auctions", quantity, buyout)
+        end
       end
     end
 

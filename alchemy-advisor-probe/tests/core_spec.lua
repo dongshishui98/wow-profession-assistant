@@ -158,6 +158,38 @@ test("builds an asset summary with core values, coverage, and item source distri
   assert_equal(4, summary.item_sources[100].characters.alt.bags.quantity)
 end)
 
+test("includes auction listings in item and character source distributions", function()
+  local summary = AssetService.build_summary({
+    characters = {
+      {
+        owner_id = "main", owner_label = "主号",
+        auctions = { { item_id = 100, quantity = 3, buyout_total = 55 } },
+      },
+    },
+    items = {
+      [100] = { item_id = 100, class_name = "Trade Goods", tradable = true },
+    },
+  })
+
+  assert_equal(55, summary.topbar.auction_value)
+  assert_equal(3, summary.item_sources[100].auctions.quantity)
+  assert_equal(55, summary.item_sources[100].auctions.value)
+  assert_equal(3, summary.item_sources[100].characters.main.auctions.quantity)
+  assert_equal(55, summary.item_sources[100].characters.main.auctions.value)
+end)
+
+test("values core items when a unit price is present without a market status", function()
+  local summary = AssetService.build_summary({
+    characters = { { owner_id = "main", bags = { { item_id = 100, quantity = 2 } } } },
+    items = { [100] = { item_id = 100, class_name = "Trade Goods", tradable = true } },
+    valuations = { [100] = { unit_price_copper = 12 } },
+  })
+
+  assert_equal(24, summary.topbar.bags_value)
+  assert_equal(24, summary.topbar.core_asset_value)
+  assert_equal(1, summary.topbar.estimated_kind_count)
+end)
+
 test("builds and deduplicates unlearned recipe acquisition sources", function()
   local result = RecipeSourceService.resolve({
     recipe_id = 9001,
