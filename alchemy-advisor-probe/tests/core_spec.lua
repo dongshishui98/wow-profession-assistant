@@ -271,6 +271,32 @@ test("accepts only finite positive cash and monetary values", function()
   assert_equal(1, #summary.unvalued_items)
 end)
 
+test("keeps asset totals finite when derived values or accumulations overflow", function()
+  local huge = 1e308
+  local summary = AssetService.build_summary({
+    characters = {
+      { owner_id = "cash-one", cash = huge, mail_cash = huge },
+      { owner_id = "cash-two", cash = huge },
+      { owner_id = "auction-one", auctions = { { item_id = 200, quantity = 1, buyout_total = huge } } },
+      { owner_id = "auction-two", auctions = { { item_id = 200, quantity = 1, buyout_total = huge } } },
+      { owner_id = "item-overflow", bags = { { item_id = 100, quantity = huge } } },
+    },
+    items = {
+      [100] = { class_name = "Trade Goods", tradable = true },
+      [200] = { class_name = "Trade Goods", tradable = true },
+    },
+    valuations = { [100] = { unit_price_copper = 2 } },
+  })
+
+  assert_equal(huge, summary.topbar.cash)
+  assert_equal(huge, summary.topbar.auction_value)
+  assert_equal(0, summary.topbar.bags_value)
+  assert_equal(huge, summary.topbar.core_asset_value)
+  assert_equal(0, summary.item_sources[100].bags.value)
+  assert_equal(huge, summary.item_sources[100].bags.quantity)
+  assert_equal(1, #summary.unvalued_items)
+end)
+
 test("builds and deduplicates unlearned recipe acquisition sources", function()
   local result = RecipeSourceService.resolve({
     recipe_id = 9001,

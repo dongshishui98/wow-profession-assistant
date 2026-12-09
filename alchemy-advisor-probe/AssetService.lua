@@ -16,11 +16,6 @@ function AssetService.classify_item(info)
   return "other"
 end
 
-local function add_quantity(target, quantity, value)
-  target.quantity = target.quantity + quantity
-  target.value = target.value + value
-end
-
 local function sorted_values(values, less)
   local result = {}
   for _, value in pairs(values or {}) do result[#result + 1] = value end
@@ -28,8 +23,23 @@ local function sorted_values(values, less)
   return result
 end
 
+local function is_finite_nonnegative(value)
+  return type(value) == "number" and value >= 0 and value < math.huge
+end
+
 local function is_positive_finite(value)
-  return type(value) == "number" and value > 0 and value < math.huge
+  return is_finite_nonnegative(value) and value > 0
+end
+
+local function safe_add(total, amount)
+  if not is_finite_nonnegative(total) or not is_finite_nonnegative(amount) then return total end
+  local result = total + amount
+  return is_finite_nonnegative(result) and result or total
+end
+
+local function add_quantity(target, quantity, value)
+  target.quantity = safe_add(target.quantity, quantity)
+  target.value = safe_add(target.value, value)
 end
 
 local function source_entries(source)
@@ -102,8 +112,10 @@ function AssetService.build_summary(input)
     local row = {
       owner_id = owner_id,
       owner_label = character.owner_label or owner_id,
-      cash = (is_positive_finite(character.cash) and character.cash or 0)
-        + (is_positive_finite(character.mail_cash) and character.mail_cash or 0),
+      cash = safe_add(
+        is_positive_finite(character.cash) and character.cash or 0,
+        is_positive_finite(character.mail_cash) and character.mail_cash or 0
+      ),
       categories = {
         materials = { kind = "materials", quantity = 0, value = 0, items = {} },
         products = { kind = "products", quantity = 0, value = 0, items = {} },
@@ -111,7 +123,7 @@ function AssetService.build_summary(input)
       },
     }
     summary.characters[#summary.characters + 1] = row
-    summary.topbar.cash = summary.topbar.cash + row.cash
+    summary.topbar.cash = safe_add(summary.topbar.cash, row.cash)
 
     for _, source in ipairs(PHYSICAL_SOURCES) do
       for _, item in ipairs(source_entries(sources[source])) do
@@ -121,14 +133,18 @@ function AssetService.build_summary(input)
           if CORE_KINDS[kind] then
             local unit_price = price_for(item_id)
             local value = unit_price and quantity * unit_price or 0
+            if unit_price and not is_positive_finite(value) then
+              unit_price, value = nil, 0
+            end
             local category = row.categories[kind]
             local category_item = category.items[item_id] or { item_id = item_id, name = info.name, kind = kind, quantity = 0, value = 0, sources = {} }
             category.items[item_id] = category_item
-            category_item.quantity = category_item.quantity + quantity
-            category_item.value = category_item.value + value
-            category_item.sources[source] = (category_item.sources[source] or 0) + quantity
+            category_item.quantity = safe_add(category_item.quantity, quantity)
+            category_item.value = safe_add(category_item.value, value)
+            category_item.sources[source] = safe_add(category_item.sources[source] or 0, quantity)
             add_quantity(category, quantity, value)
-            summary.topbar[source == "character_bank" and "bank_value" or source .. "_value"] = summary.topbar[source == "character_bank" and "bank_value" or source .. "_value"] + value
+            local source_value_key = source == "character_bank" and "bank_value" or source .. "_value"
+            summary.topbar[source_value_key] = safe_add(summary.topbar[source_value_key], value)
             record_source(item_id, owner_id, source, quantity, value)
             core_items[item_id] = true
             if unit_price then
@@ -136,8 +152,8 @@ function AssetService.build_summary(input)
             else
               local missing = unvalued_by_id[item_id] or { item_id = item_id, name = info.name, kind = kind, quantity = 0, sources = {} }
               unvalued_by_id[item_id] = missing
-              missing.quantity = missing.quantity + quantity
-              missing.sources[source] = (missing.sources[source] or 0) + quantity
+              missing.quantity = safe_add(missing.quantity, quantity)
+              missing.sources[source] = safe_add(missing.sources[source] or 0, quantity)
             end
           end
         end
@@ -148,7 +164,7 @@ function AssetService.build_summary(input)
       local item_id, quantity = listing and listing.item_id, listing and listing.quantity
       local buyout = listing and listing.buyout_total
       if is_positive_finite(buyout) then
-        summary.topbar.auction_value = summary.topbar.auction_value + buyout
+        summary.topbar.auction_value = safe_add(summary.topbar.auction_value, buyout)
         if type(item_id) == "number" and is_positive_finite(quantity) then
           record_source(item_id, owner_id, "auctions", quantity, buyout)
         end
@@ -167,8 +183,11 @@ function AssetService.build_summary(input)
   if summary.coverage.core_kind_count > 0 then
     summary.coverage.ratio = summary.coverage.estimated_kind_count / summary.coverage.core_kind_count
   end
-  summary.topbar.core_asset_value = summary.topbar.cash + summary.topbar.auction_value
-    + summary.topbar.bags_value + summary.topbar.bank_value + summary.topbar.mail_value
+  summary.topbar.core_asset_value = 0
+  for _, value in ipairs({ summary.topbar.cash, summary.topbar.auction_value, summary.topbar.bags_value,
+    summary.topbar.bank_value, summary.topbar.mail_value }) do
+    summary.topbar.core_asset_value = safe_add(summary.topbar.core_asset_value, value)
+  end
   summary.unvalued_items = sorted_values(unvalued_by_id, function(left, right) return left.item_id < right.item_id end)
   return summary
 end
