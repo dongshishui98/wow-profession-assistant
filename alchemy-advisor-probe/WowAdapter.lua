@@ -417,10 +417,10 @@ function Adapter:read_syndicator_inventory()
     if type(containers) ~= "table" then
       return true
     end
-    for _, container in ipairs(containers) do
+    for _, container in pairs(containers) do
       local slots = type(container) == "table" and (container.itemID ~= nil and { container } or container.slots or container)
       if type(slots) == "table" then
-        for _, item in ipairs(slots) do
+        for _, item in pairs(slots) do
           if type(item) == "table" and item.itemID ~= nil then
             if type(item.itemID) ~= "number" or item.itemID <= 0
               or type(item.itemCount) ~= "number" or item.itemCount <= 0 then
@@ -456,6 +456,188 @@ function Adapter:read_syndicator_inventory()
   if result.character_count == 0 then
     result.status = "empty"
   end
+  return result
+end
+
+local function valid_nonnegative_number(value)
+  return type(value) == "number" and value >= 0 and value < math.huge
+end
+
+local function asset_item_metadata(environment, item)
+  local item_id = item and (item.itemID or item.item_id)
+  local quantity = item and (item.itemCount or item.stackCount or item.quantity)
+  if type(item_id) ~= "number" or item_id <= 0 or type(quantity) ~= "number" or quantity <= 0 then return nil end
+  local normalized = { item_id = item_id, quantity = quantity }
+  local info = type(environment.get_item_info) == "function" and safe_call(environment, "get_item_info", item_id) or nil
+  local function copy_text(key, value)
+    if type(value) == "string" and value ~= "" then normalized[key] = value end
+  end
+  copy_text("name", item.name or item.itemName or (type(info) == "table" and info.name))
+  copy_text("item_class", item.item_class or item.class_name or (type(info) == "table" and (info.item_class or info.class_name)))
+  copy_text("item_subclass", item.item_subclass or item.subclass_name or (type(info) == "table" and (info.item_subclass or info.subclass_name)))
+  return normalized
+end
+
+local function sort_asset_items(environment, items)
+  local totals, metadata = {}, {}
+  for _, item in pairs(items or {}) do
+    local normalized = asset_item_metadata(environment, item)
+    if normalized then
+      totals[normalized.item_id] = (totals[normalized.item_id] or 0) + normalized.quantity
+      metadata[normalized.item_id] = metadata[normalized.item_id] or normalized
+    end
+  end
+  local result = {}
+  for item_id, quantity in pairs(totals) do
+    local entry = metadata[item_id]
+    entry.quantity = quantity
+    result[#result + 1] = entry
+  end
+  table.sort(result, function(left, right) return left.item_id < right.item_id end)
+  return result
+end
+
+local function append_asset_container_items(environment, destination, containers)
+  if type(containers) ~= "table" then return true end
+  for _, container in pairs(containers) do
+    local slots = type(container) == "table" and (container.itemID ~= nil and { container } or container.slots or container)
+    if type(slots) == "table" then
+      for _, item in pairs(slots) do
+        if type(item) == "table" and (item.itemID ~= nil or item.item_id ~= nil) then
+          local normalized = asset_item_metadata(environment, item)
+          if not normalized then return false end
+          destination[#destination + 1] = normalized
+        end
+      end
+    end
+  end
+  return true
+end
+
+function Adapter:read_account_asset_snapshots()
+  local environment = self.environment
+  local now = type(environment.now) == "function" and safe_call(environment, "now") or nil
+  local owner = self:get_current_owner()
+  local current_key = owner.owner_id or ((owner.owner_name or "未知角色") .. "-" .. (owner.realm or "未知服务器"))
+  local current_label = (owner.owner_name or "未知角色") .. "-" .. (owner.realm or "未知服务器")
+  local result = {
+    status = "partial", captured_at = now, characters = {},
+    sources = { syndicator = { availability = "unavailable" }, auctions = { availability = "unavailable", diagnostic = "no_stable_public_listing_api" } },
+  }
+
+  local function make_character(key, label, source)
+    local character = {
+      owner_id = key, owner_label = label, bags = {}, bank = {}, mail = {}, auctions = {},
+      source = source, last_updated = now,
+      availability = { bags = "unavailable", bank = "unavailable", mail = "unavailable", cash = "unavailable", mail_cash = "unavailable", auctions = "unavailable" },
+    }
+    result.characters[key] = character
+    return character
+  end
+
+  local current = make_character(current_key, current_label, "wow_api")
+  local container = environment.container
+  if type(container) == "table" and type(container.GetContainerNumSlots) == "function" and type(container.GetContainerItemInfo) == "function" then
+    local raw, compatible = {}, true
+    for _, bag_id in ipairs(environment.backpack_container_ids or { 0, 1, 2, 3, 4 }) do
+      local slots = safe_call(container, "GetContainerNumSlots", bag_id)
+      if type(slots) ~= "number" or slots < 0 then compatible = false break end
+      for slot_id = 1, slots do
+        local info = safe_call(container, "GetContainerItemInfo", bag_id, slot_id)
+        if info ~= nil then raw[#raw + 1] = info end
+      end
+    end
+    if compatible then current.bags, current.availability.bags = sort_asset_items(environment, raw), "available" else current.availability.bags = "incompatible" end
+  end
+
+  local bank = environment.bank
+  if type(bank) == "table" and type(bank.FetchPurchasedBankTabData) == "function" and environment.character_bank_type ~= nil then
+    local tabs = safe_call(bank, "FetchPurchasedBankTabData", environment.character_bank_type)
+    local ids = environment.bank_container_ids or {}
+    if type(tabs) == "table" and #ids >= #tabs and type(container) == "table" and type(container.GetContainerNumSlots) == "function" and type(container.GetContainerItemInfo) == "function" then
+      local raw, compatible = {}, true
+      for index = 1, #tabs do
+        local slots = safe_call(container, "GetContainerNumSlots", ids[index])
+        if type(slots) ~= "number" or slots < 0 then compatible = false break end
+        for slot_id = 1, slots do
+          local info = safe_call(container, "GetContainerItemInfo", ids[index], slot_id)
+          if info ~= nil then raw[#raw + 1] = info end
+        end
+      end
+      if compatible then current.bank, current.availability.bank = sort_asset_items(environment, raw), "available" else current.availability.bank = "incompatible" end
+    elseif tabs ~= nil then current.availability.bank = "incompatible" end
+  end
+
+  if type(environment.get_money) == "function" then
+    local cash = safe_call(environment, "get_money")
+    if valid_nonnegative_number(cash) then current.cash_copper, current.availability.cash = cash, "available" else current.availability.cash = "incompatible" end
+  end
+  if type(environment.get_mail_assets) == "function" then
+    local mail = safe_call(environment, "get_mail_assets")
+    if type(mail) == "table" then
+      local raw = {}
+      if append_asset_container_items(environment, raw, mail.items or mail.attachments or {}) then
+        current.mail, current.availability.mail = sort_asset_items(environment, raw), "available"
+        local cash = mail.cash_copper or mail.money
+        if valid_nonnegative_number(cash) then current.mail_cash_copper, current.availability.mail_cash = cash, "available" end
+      else current.availability.mail = "incompatible" end
+    end
+  end
+
+  local syndicator = environment.syndicator
+  if type(environment.get_syndicator) == "function" then syndicator = safe_call(environment, "get_syndicator") end
+  local api = syndicator and syndicator.API
+  if type(api) == "table" and type(api.GetAllCharacters) == "function" and type(api.GetByCharacterFullName) == "function" then
+    local names = safe_call(api, "GetAllCharacters")
+    if type(names) == "table" then
+      result.sources.syndicator.availability = "available"
+      for _, name in pairs(names) do
+        local cached = type(name) == "string" and safe_call(api, "GetByCharacterFullName", name) or nil
+        if type(cached) == "table" then
+          local is_current = name == current_label or name == owner.owner_name or name == current_key
+          local character = is_current and current or make_character(name, name, "cached")
+          local bags, bank_items, mail_items = {}, {}, {}
+          local valid = append_asset_container_items(environment, bags, cached.bags)
+            and append_asset_container_items(environment, bank_items, cached.bank)
+            and append_asset_container_items(environment, bank_items, cached.bankTabs)
+            and append_asset_container_items(environment, mail_items, cached.mail)
+          if valid then
+            if type(cached.bags) == "table" and (not is_current or character.availability.bags ~= "available") then
+              character.bags, character.availability.bags = sort_asset_items(environment, bags), "available"
+            end
+            if (type(cached.bank) == "table" or type(cached.bankTabs) == "table") and (not is_current or character.availability.bank ~= "available") then
+              character.bank, character.availability.bank = sort_asset_items(environment, bank_items), "available"
+            end
+            if type(cached.mail) == "table" and (not is_current or character.availability.mail ~= "available") then
+              character.mail, character.availability.mail = sort_asset_items(environment, mail_items), "available"
+            end
+            local cash = cached.cash_copper or cached.money or cached.cash
+            if (not is_current or character.availability.cash ~= "available") and valid_nonnegative_number(cash) then character.cash_copper, character.availability.cash = cash, "available" end
+            local mail_cash = cached.mail_cash_copper or cached.mailMoney or cached.mail_money
+            if (not is_current or character.availability.mail_cash ~= "available") and valid_nonnegative_number(mail_cash) then character.mail_cash_copper, character.availability.mail_cash = mail_cash, "available" end
+          end
+        end
+      end
+    else result.sources.syndicator.availability = "incompatible" end
+  end
+
+  if type(environment.get_auction_listings) == "function" then
+    local listings = safe_call(environment, "get_auction_listings")
+    if type(listings) == "table" then
+      local valid = true
+      for _, listing in pairs(listings) do
+        local normalized = asset_item_metadata(environment, listing)
+        local buyout = type(listing) == "table" and listing.buyout_total or nil
+        if not normalized or not valid_nonnegative_number(buyout) then valid = false break end
+        normalized.buyout_total = buyout
+        current.auctions[#current.auctions + 1] = normalized
+      end
+      if valid then current.availability.auctions, result.sources.auctions.availability = "available", "available" else current.auctions, current.availability.auctions, result.sources.auctions.availability = {}, "incompatible", "incompatible" end
+    else current.availability.auctions, result.sources.auctions.availability = "incompatible", "incompatible" end
+  end
+
+  local complete = result.sources.syndicator.availability == "available" and result.sources.auctions.availability == "available"
+  if complete then result.status = "ok" end
   return result
 end
 

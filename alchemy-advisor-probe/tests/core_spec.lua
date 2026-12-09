@@ -2584,6 +2584,71 @@ test("automatically links the current character before building the panel invent
   assert_equal(1, link_count)
 end)
 
+test("normalizes current and cached characters into account asset snapshots", function()
+  local result = Adapter.new({
+    now = function() return 77 end,
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    backpack_container_ids = { 0, 5 },
+    container = {
+      GetContainerNumSlots = function(bag) return bag == 0 and 1 or 1 end,
+      GetContainerItemInfo = function(bag) return bag == 0 and { itemID = 3819, stackCount = 2 } or { itemID = 4625, stackCount = 3 } end,
+    },
+    bank = { FetchPurchasedBankTabData = function() return { {} } end },
+    character_bank_type = "character", bank_container_ids = { 50 },
+    get_money = function() return 12345 end,
+    get_mail_assets = function() return { items = { { itemID = 3372, itemCount = 4 } }, cash_copper = 99 } end,
+    syndicator = { API = {
+      GetAllCharacters = function() return { "主号-无限", "小号-无限" } end,
+      GetByCharacterFullName = function(name)
+        if name == "主号-无限" then return { bags = { { { itemID = 3819, itemCount = 99 } } } } end
+        return { bags = { { { itemID = 250946, itemCount = 1 } } }, bankTabs = { { slots = { { itemID = 3372, itemCount = 7 } } } }, money = 44 }
+      end,
+    } },
+  }):read_account_asset_snapshots()
+
+  assert_equal("partial", result.status)
+  assert_equal(2, result.characters["Player-main"].bags[1].quantity)
+  assert_equal(4625, result.characters["Player-main"].bags[2].item_id)
+  assert_equal(12345, result.characters["Player-main"].cash_copper)
+  assert_equal(4, result.characters["Player-main"].mail[1].quantity)
+  assert_equal(99, result.characters["Player-main"].mail_cash_copper)
+  assert_equal(1, result.characters["小号-无限"].bags[1].quantity)
+  assert_equal(7, result.characters["小号-无限"].bank[1].quantity)
+  assert_equal(44, result.characters["小号-无限"].cash_copper)
+  assert_equal("cached", result.characters["小号-无限"].source)
+  assert_equal(77, result.characters["小号-无限"].last_updated)
+end)
+
+test("asset snapshots degrade without Syndicator and never invent auctions", function()
+  local result = Adapter.new({
+    now = function() return 8 end,
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    container = { GetContainerNumSlots = function() return 0 end, GetContainerItemInfo = function() return nil end },
+    backpack_container_ids = { 0 },
+  }):read_account_asset_snapshots()
+
+  assert_equal("partial", result.status)
+  assert_equal("unavailable", result.sources.syndicator.availability)
+  assert_equal(0, #result.characters["Player-main"].auctions)
+  assert_equal("unavailable", result.characters["Player-main"].availability.auctions)
+  assert_equal(nil, result.characters["Player-main"].cash_copper)
+end)
+
+test("asset snapshots preserve item ids from keyed cache slots and expose unavailable bank", function()
+  local result = Adapter.new({
+    now = function() return 9 end,
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    syndicator = { API = {
+      GetAllCharacters = function() return { "小号-无限" } end,
+      GetByCharacterFullName = function() return { bags = { [4] = { [17] = { itemID = 3819, itemCount = 6 } } } } end,
+    } },
+  }):read_account_asset_snapshots()
+
+  assert_equal(3819, result.characters["小号-无限"].bags[1].item_id)
+  assert_equal(6, result.characters["小号-无限"].bags[1].quantity)
+  assert_equal("unavailable", result.characters["小号-无限"].availability.bank)
+end)
+
 test("keeps learned snapshots when the alchemy profession is not open", function()
   local db = { recipe_snapshots = {
     ["主号-无限"] = { owner_key = "主号-无限", profession_name = "炼金术", recipes = { [17635] = { recipe_id = 17635 } } },
