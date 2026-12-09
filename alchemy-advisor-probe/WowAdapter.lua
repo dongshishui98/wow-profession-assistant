@@ -6,7 +6,11 @@ local Adapter = {}
 Adapter.__index = Adapter
 
 function Adapter.new(environment)
-  return setmetatable({ environment = environment, full_scan_state = { status = "unavailable" } }, Adapter)
+  return setmetatable({
+    environment = environment,
+    full_scan_state = { status = "unavailable" },
+    full_scan_completion_recorded = false,
+  }, Adapter)
 end
 
 function Adapter:get_db()
@@ -146,13 +150,16 @@ function Adapter:watch_auctionator_full_scan(on_complete)
   local receiver = {
     ReceiveEvent = function(_, event)
       if event == events.ScanComplete then
+        if adapter.full_scan_completion_recorded then return end
         local now = adapter.environment.now
         local completed_at = type(now) == "function" and now() or nil
         adapter.full_scan_state = { status = "complete", completed_at = completed_at }
+        adapter.full_scan_completion_recorded = true
         if type(adapter.full_scan_on_complete) == "function" then
           pcall(adapter.full_scan_on_complete, completed_at)
         end
       elseif event == events.ScanStart or event == events.ScanFailed then
+        if event == events.ScanStart then adapter.full_scan_completion_recorded = false end
         adapter.full_scan_state = { status = "watching" }
       end
     end,
