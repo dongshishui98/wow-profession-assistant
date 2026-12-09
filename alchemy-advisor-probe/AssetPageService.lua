@@ -187,7 +187,11 @@ local function build_character(character, input, item_info, summary, histories)
     owner_id = owner_id, owner_label = character.owner_label or owner_id,
     expanded = owner_id == input.current_owner_id, groups = ordered_groups,
     unvalued_items = unvalued_items,
-    preview = { total_value = 0, cash = character.cash_copper or character.cash or 0 },
+    preview = {
+      total_value = 0,
+      cash = (finite_positive(character.cash_copper or character.cash) and (character.cash_copper or character.cash) or 0)
+        + (finite_positive(character.mail_cash_copper or character.mail_cash) and (character.mail_cash_copper or character.mail_cash) or 0),
+    },
   }
 end
 

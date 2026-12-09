@@ -2877,7 +2877,7 @@ test("uses actual listing buyouts for character previews without hiding unpriced
   local model = AssetPageService.build_asset_page_model({
     current_owner_id = "main", now = 1000,
     snapshots = { status = "partial", captured_at = 999, characters = {
-      main = { owner_id = "main", owner_label = "主号", cash_copper = 10,
+      main = { owner_id = "main", owner_label = "主号", cash_copper = 10, mail_cash_copper = 7,
         bags = {
           { item_id = 401, quantity = 2, name = "已估价装备", class_name = "Armor", tradable = true },
           { item_id = 403, quantity = 4, name = "待扫描混合装备", class_name = "Armor", tradable = true },
@@ -2892,9 +2892,10 @@ test("uses actual listing buyouts for character previews without hiding unpriced
     valuations = { [401] = { status = "ok", unit_price_copper = 7, collected_at = 1000 } },
   })
 
-  assert_equal(214, model.topbar.total_asset_value)
+  assert_equal(221, model.topbar.total_asset_value)
+  assert_equal(17, model.topbar.cash)
   assert_equal(190, model.topbar.auction_value)
-  assert_equal(214, model.characters[1].preview.total_value)
+  assert_equal(221, model.characters[1].preview.total_value)
   assert_equal(1, model.topbar.unvalued.kind_count)
   assert_equal(403, model.topbar.unvalued.items[1].item_id)
   assert_equal(4, model.topbar.unvalued.items[1].quantity)
