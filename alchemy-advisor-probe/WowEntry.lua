@@ -82,6 +82,7 @@ function Entry:build_asset_page_model()
     now = now,
   })
   model.page = "assets"
+  model.chart_now = now
   return model
 end
 

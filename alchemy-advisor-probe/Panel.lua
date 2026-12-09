@@ -78,6 +78,58 @@ function Panel.asset_hover_point(points, cursor_x, width)
   return closest
 end
 
+Panel.asset_chart_days = 90
+local ASSET_CHART_RAW_GAP = 2 * 24 * 60 * 60
+local ASSET_CHART_WEEKLY_GAP = 14 * 24 * 60 * 60
+
+function Panel.asset_chart_geometry(points, now, width, height)
+  width, height = tonumber(width) or 1, tonumber(height) or 1
+  now = tonumber(now)
+  if not now then
+    for _, point in ipairs(points or {}) do
+      if type(point.timestamp) == "number" and (not now or point.timestamp > now) then now = point.timestamp end
+    end
+  end
+  now = now or 0
+  local start_at = now - Panel.asset_chart_days * 24 * 60 * 60
+  local chart = { start_at = start_at, end_at = now, max_price = 0, points = {}, segments = {} }
+  for _, point in ipairs(points or {}) do
+    if type(point) == "table" and type(point.timestamp) == "number" and type(point.price) == "number"
+      and point.price > 0 and point.price < math.huge and point.timestamp >= start_at and point.timestamp <= now then
+      chart.points[#chart.points + 1] = { timestamp = point.timestamp, price = point.price, kind = point.kind or "scan", source = point.source }
+      if point.price > chart.max_price then chart.max_price = point.price end
+    end
+  end
+  table.sort(chart.points, function(left, right)
+    if left.timestamp ~= right.timestamp then return left.timestamp < right.timestamp end
+    return left.kind < right.kind
+  end)
+  if #chart.points == 0 then return chart end
+  for _, point in ipairs(chart.points) do
+    point.x = (point.timestamp - start_at) / (now - start_at) * width
+    point.y = height - point.price / chart.max_price * height
+  end
+  local previous
+  for _, point in ipairs(chart.points) do
+    local max_gap = point.kind == "weekly_average" and ASSET_CHART_WEEKLY_GAP or ASSET_CHART_RAW_GAP
+    if previous and previous.kind == point.kind and point.timestamp > previous.timestamp
+      and point.timestamp - previous.timestamp <= max_gap then
+      chart.segments[#chart.segments + 1] = { from = previous, to = point, kind = point.kind }
+    end
+    previous = point
+  end
+  return chart
+end
+
+function Panel.asset_chart_hover(chart, cursor_x)
+  if not chart or #chart.points == 0 then return nil end
+  local closest = chart.points[1]
+  for _, point in ipairs(chart.points) do
+    if math.abs(point.x - (tonumber(cursor_x) or 0)) < math.abs(closest.x - (tonumber(cursor_x) or 0)) then closest = point end
+  end
+  return closest
+end
+
 local function market_value(recipe, key)
   if not recipe.market or not recipe.market.complete or recipe.market[key] == nil then return "--" end
   return money(recipe.market[key])
@@ -384,9 +436,12 @@ function Panel:ensure_asset_frames(frame)
   chart.hover = chart:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   chart.hover:SetPoint("BOTTOMLEFT", 8, 8); chart.hover:SetWidth(432); chart.hover:SetJustifyH("LEFT")
   chart:SetScript("OnEnter", function(widget) self:render_asset_hover(widget, 0) end)
-  chart:SetScript("OnMouseMove", function(widget)
-    local x = type(GetCursorPosition) == "function" and GetCursorPosition() or 0
-    self:render_asset_hover(widget, x % 448)
+  chart:SetScript("OnUpdate", function(widget)
+    if type(widget.IsMouseOver) ~= "function" or not widget:IsMouseOver() or type(GetCursorPosition) ~= "function" then return end
+    local x = GetCursorPosition()
+    local scale = type(widget.GetEffectiveScale) == "function" and widget:GetEffectiveScale() or 1
+    local left = type(widget.GetLeft) == "function" and widget:GetLeft() or 0
+    self:render_asset_hover(widget, x / (scale or 1) - (left or 0))
   end)
   right.detail, right.chart = detail, chart
   frame.asset_right = right
@@ -406,11 +461,52 @@ function Panel:asset_selected_item()
 end
 
 function Panel:render_asset_hover(chart, cursor_x)
-  local item = self:asset_selected_item()
-  local point = item and Panel.asset_hover_point(item.history and item.history.hover_points, cursor_x, 448)
+  local point = Panel.asset_chart_hover(chart.geometry, (tonumber(cursor_x) or 0) - (chart.plot_left or 0))
   if not point then chart.hover:SetText("暂无可显示的价格历史") return end
   local kind = point.kind == "weekly_average" and "weekly 周均" or "raw 扫描"
-  chart.hover:SetText(Panel.format_timestamp(point.timestamp) .. "  " .. plain_money(point.price) .. "  " .. kind)
+  chart.hover:SetText(Panel.format_timestamp(point.timestamp) .. "  " .. plain_money(point.price) .. "  " .. kind .. "  来源：" .. (point.source or "聚合历史"))
+end
+
+function Panel:render_asset_chart(chart, history, now)
+  local geometry = Panel.asset_chart_geometry(history and history.hover_points or {}, now, 432, 142)
+  chart.geometry, chart.plot_left = geometry, 8
+  chart.point_textures, chart.line_textures = chart.point_textures or {}, chart.line_textures or {}
+  for _, texture in ipairs(chart.point_textures) do texture:Hide() end
+  for _, texture in ipairs(chart.line_textures) do texture:Hide() end
+  if #geometry.points == 0 then
+    chart.label:SetText("价格曲线：近3月无有效价格点")
+    chart.hover:SetText("无可用的 raw 扫描或 weekly 周均数据")
+    return
+  end
+  chart.label:SetText("价格曲线：" .. Panel.format_timestamp(geometry.start_at):sub(1, 10) .. " 至 " .. Panel.format_timestamp(geometry.end_at):sub(1, 10) .. "（正价 0 - " .. plain_money(geometry.max_price) .. "；青 raw / 金 weekly）")
+  for index, segment in ipairs(geometry.segments) do
+    local texture = chart.line_textures[index]
+    if not texture then
+      texture = chart:CreateTexture(nil, "ARTWORK")
+      texture:SetTexture("Interface\\Buttons\\WHITE8X8")
+      chart.line_textures[index] = texture
+    end
+    local dx, dy = segment.to.x - segment.from.x, segment.to.y - segment.from.y
+    local length = math.sqrt(dx * dx + dy * dy)
+    texture:ClearAllPoints(); texture:SetSize(length, 2)
+    texture:SetPoint("CENTER", chart, "TOPLEFT", 8 + (segment.from.x + segment.to.x) / 2, -20 - (segment.from.y + segment.to.y) / 2)
+    texture:SetVertexColor(segment.kind == "weekly_average" and 1 or .2, segment.kind == "weekly_average" and .72 or .9, segment.kind == "weekly_average" and .15 or 1, .8)
+    if type(texture.SetRotation) == "function" and length > 0 then texture:SetRotation(math.atan(dy / dx)) end
+    texture:Show()
+  end
+  for index, point in ipairs(geometry.points) do
+    local texture = chart.point_textures[index]
+    if not texture then
+      texture = chart:CreateTexture(nil, "OVERLAY")
+      texture:SetTexture("Interface\\Buttons\\WHITE8X8")
+      chart.point_textures[index] = texture
+    end
+    local size = point.kind == "weekly_average" and 8 or 5
+    texture:ClearAllPoints(); texture:SetSize(size, size)
+    texture:SetPoint("CENTER", chart, "TOPLEFT", 8 + point.x, -20 - point.y)
+    texture:SetVertexColor(point.kind == "weekly_average" and 1 or .2, point.kind == "weekly_average" and .72 or .9, point.kind == "weekly_average" and .15 or 1, 1)
+    texture:Show()
+  end
 end
 
 function Panel:render_asset(model)
@@ -480,6 +576,7 @@ function Panel:render_asset(model)
   local item = self:asset_selected_item()
   if not item then
     frame.asset_right.detail:SetText("选择左侧物品以查看背包/银行/邮件/挂单来源与价格历史")
+    self:render_asset_chart(frame.asset_right.chart, nil, model.chart_now or model.captured_at)
     frame.asset_right.chart.label:SetText("价格曲线：暂无选择")
     frame.asset_right.chart.hover:SetText("")
   else
@@ -493,7 +590,7 @@ function Panel:render_asset(model)
       source_text[#source_text + 1] = ({ bags = "背包", character_bank = "银行", mail = "邮件", auctions = "挂单" })[key] .. "：" .. tostring(value or 0)
     end
     frame.asset_right.detail:SetText((item.name or "未知物品") .. "\n定价状态：" .. (pricing_state == "unvalued" and "待扫描" or pricing_state) .. "\n最低单价：" .. (pricing_state == "unvalued" and "待扫描" or plain_money(unit_price)) .. "\n当前货值：" .. (type(item.current_value) == "number" and plain_money(item.current_value) or "—") .. "\n" .. table.concat(source_text, "  "))
-    frame.asset_right.chart.label:SetText("价格曲线：" .. #(item.history and item.history.hover_points or {}) .. " 个点（移动鼠标查看 raw/weekly）")
+    self:render_asset_chart(frame.asset_right.chart, item.history, model.chart_now or model.captured_at)
     self:render_asset_hover(frame.asset_right.chart, 0)
   end
 end

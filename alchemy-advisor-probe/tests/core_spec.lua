@@ -3004,4 +3004,35 @@ test("tracks asset owner collapse and calculates nearest chart hover point", fun
   assert_equal(30, point.price)
 end)
 
+test("builds a ninety-day asset chart with separated raw and weekly points and gap-aware segments", function()
+  local day = 24 * 60 * 60
+  local chart = Panel.asset_chart_geometry({
+    { timestamp = 10 * day, price = 10, kind = "weekly_average", source = "weekly_rollup" },
+    { timestamp = 17 * day, price = 20, kind = "weekly_average", source = "weekly_rollup" },
+    { timestamp = 20 * day, price = 30, kind = "scan", source = "auctionator_full_scan" },
+    { timestamp = 21 * day, price = 40, kind = "scan", source = "auctionator_full_scan" },
+    { timestamp = 25 * day, price = 50, kind = "scan", source = "auctionator_full_scan" },
+    { timestamp = 101 * day, price = 60, kind = "scan", source = "future" },
+    { timestamp = 15 * day, price = 0, kind = "scan" },
+  }, 100 * day, 450, 180)
+
+  assert_equal(5, #chart.points)
+  assert_equal("weekly_average", chart.points[1].kind)
+  assert_equal("scan", chart.points[3].kind)
+  assert_equal(50, chart.max_price)
+  assert_equal(10 * day, chart.start_at)
+  assert_equal(2, #chart.segments)
+  assert_equal("weekly_average", chart.segments[1].kind)
+  assert_equal("scan", chart.segments[2].kind)
+  assert_equal(21 * day, chart.segments[2].to.timestamp)
+  assert_equal("auctionator_full_scan", Panel.asset_chart_hover(chart, chart.points[3].x).source)
+end)
+
+test("reports an explicit empty asset chart instead of inventing a zero-value plot", function()
+  local chart = Panel.asset_chart_geometry({ { timestamp = 1, price = 0, kind = "scan" } }, 100, 450, 180)
+  assert_equal(0, #chart.points)
+  assert_equal(0, #chart.segments)
+  assert_equal(nil, Panel.asset_chart_hover(chart, 20))
+end)
+
 finish()
