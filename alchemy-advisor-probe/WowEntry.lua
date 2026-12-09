@@ -55,9 +55,7 @@ function Entry.asset_item_ids(snapshots)
     for _, source in ipairs({ "bags", "bank", "character_bank", "mail", "auctions" }) do
       for _, item in pairs(character[source] or {}) do
         local item_id = type(item) == "table" and item.item_id or nil
-        if type(item_id) == "number" and not seen[item_id]
-          and AssetService.classify_item(item) ~= "ignored"
-          and (AssetService.classify_item(item) == "materials" or AssetService.classify_item(item) == "products" or AssetService.classify_item(item) == "consumables") then
+        if type(item_id) == "number" and item_id > 0 and item.tradable ~= false and not seen[item_id] then
           seen[item_id] = true
           item_ids[#item_ids + 1] = item_id
         end

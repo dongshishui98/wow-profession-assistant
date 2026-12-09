@@ -10,9 +10,11 @@ local PHYSICAL_SOURCES = { "bags", "character_bank", "mail" }
 
 function AssetService.classify_item(info)
   if type(info) ~= "table" or info.tradable == false then return "ignored" end
-  if info.class_name == "Trade Goods" or info.subclass_name == "Tradeskill" then return "materials" end
-  if info.class_name == "Consumable" then return "consumables" end
-  if info.class_name == "Recipe" then return "products" end
+  local class_name = info.item_class or info.class_name
+  local subclass_name = info.item_subclass or info.subclass_name
+  if class_name == "Trade Goods" or subclass_name == "Tradeskill" then return "materials" end
+  if class_name == "Consumable" then return "consumables" end
+  if class_name == "Recipe" then return "products" end
   return "other"
 end
 

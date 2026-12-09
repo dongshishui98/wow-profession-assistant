@@ -110,6 +110,24 @@ test("classifies tradable core asset kinds and ignores nontradable items", funct
   assert_equal("ignored", AssetService.classify_item({ item_id = 6, class_name = "Armor", tradable = false }))
 end)
 
+test("classifies normalized item classes and prices every tradable asset item", function()
+  local snapshots = { characters = {
+    main = { bags = {
+      { item_id = 101, quantity = 2, item_class = "Trade Goods" },
+      { item_id = 102, quantity = 1, item_class = "Armor" },
+      { item_id = 103, quantity = 1, tradable = false, item_class = "Trade Goods" },
+    } },
+  } }
+
+  assert_equal("materials", AssetService.classify_item({ item_class = "Trade Goods" }))
+  assert_equal("consumables", AssetService.classify_item({ class_name = "Consumable" }))
+
+  local item_ids = Entry.asset_item_ids(snapshots)
+  assert_equal(101, item_ids[1])
+  assert_equal(102, item_ids[2])
+  assert_equal(nil, item_ids[3])
+end)
+
 test("records distinct recent market scans and replaces a duplicate timestamp", function()
   local now = 1000000
   local db = {}
@@ -2900,7 +2918,7 @@ test("entry builds the asset page model from live snapshots and saved market his
   assert_equal(2, #model.item_history[1].raw_points)
 end)
 
-test("entry prices every core asset item for page and completed full-scan history", function()
+test("entry prices every tradable asset item for page and completed full-scan history", function()
   local entry = Entry.new({ db = {}, now = function() return 10 end, print = function() end })
   local requested = {}
   entry.adapter.read_account_asset_snapshots = function()
@@ -2925,11 +2943,11 @@ test("entry prices every core asset item for page and completed full-scan histor
   for _, item_ids in ipairs(requested) do
     assert_equal(10, item_ids[1])
     assert_equal(20, item_ids[2])
-    assert_equal(nil, item_ids[3])
+    assert_equal(30, item_ids[3])
   end
 end)
 
-test("entry sends an empty price request and records no unrelated history without core assets", function()
+test("entry prices tradable other assets and records no unrelated history without prices", function()
   local db = {}
   local entry = Entry.new({ db = db, now = function() return 10 end, print = function() end })
   local requested = {}
@@ -2952,7 +2970,8 @@ test("entry sends an empty price request and records no unrelated history withou
   assert_equal(2, #requested)
   for _, item_ids in ipairs(requested) do
     assert_equal("table", type(item_ids))
-    assert_equal(0, #item_ids)
+    assert_equal(30, item_ids[1])
+    assert_equal(nil, item_ids[2])
   end
   assert_equal(nil, db.asset_market_history)
 end)
