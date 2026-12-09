@@ -109,6 +109,111 @@ test("classifies tradable core asset kinds and ignores nontradable items", funct
   assert_equal("ignored", AssetService.classify_item({ item_id = 6, class_name = "Armor", tradable = false }))
 end)
 
+test("records distinct recent market scans and replaces a duplicate timestamp", function()
+  local now = 1000000
+  local db = {}
+
+  AssetService.record_market_scan(db, now - 60, {
+    [3819] = { status = "ok", unit_price_copper = 100 },
+  })
+  AssetService.record_market_scan(db, now - 30, {
+    [3819] = { status = "ok", price = 120 },
+  })
+  AssetService.record_market_scan(db, now - 30, {
+    [3819] = { status = "ok", unit_price_copper = 125 },
+  })
+
+  local history = db.asset_market_history[3819]
+  assert_equal(2, #history)
+  assert_equal("scan", history[1].kind)
+  assert_equal(now - 60, history[1].captured_at)
+  assert_equal(100, history[1].price)
+  assert_equal("auctionator_full_scan", history[1].source)
+  assert_equal(now - 30, history[2].captured_at)
+  assert_equal(125, history[2].price)
+end)
+
+test("compresses scans older than seven days into a natural-week average", function()
+  local day = 24 * 60 * 60
+  local now = 100 * day
+  local history = {
+    { kind = "scan", captured_at = now - 9 * day, price = 100, source = "auctionator_full_scan" },
+    { kind = "scan", captured_at = now - 8 * day, price = 300, source = "auctionator_full_scan" },
+  }
+
+  AssetService.prune_market_history(history, now)
+
+  assert_equal(1, #history)
+  assert_equal("weekly_average", history[1].kind)
+  assert_equal(200, history[1].price)
+  assert_equal(now - 12 * day, history[1].started_at)
+  assert_equal(now - 5 * day - 1, history[1].ended_at)
+end)
+
+test("removes market history older than ninety days and skips invalid prices", function()
+  local day = 24 * 60 * 60
+  local now = 100 * day
+  local db = {}
+
+  AssetService.record_market_scan(db, now, {
+    [1] = { status = "ok", unit_price_copper = 0 },
+    [2] = { status = "stale", unit_price_copper = 10 },
+    [3] = { status = "ok", unit_price_copper = math.huge },
+    [4] = { status = "ok", price = 0 / 0 },
+  })
+  local history = {
+    { kind = "scan", captured_at = now - 91 * day, price = 50, source = "auctionator_full_scan" },
+    { kind = "scan", captured_at = now - 90 * day, price = 70, source = "auctionator_full_scan" },
+  }
+
+  AssetService.prune_market_history(history, now)
+
+  assert_equal(nil, db.asset_market_history)
+  assert_equal(1, #history)
+  assert_equal(70, history[1].price)
+end)
+
+test("returns the newest valid market point", function()
+  local latest = AssetService.latest_price({
+    { kind = "scan", captured_at = 10, price = 100 },
+    { kind = "scan", captured_at = 20, price = 200 },
+    { kind = "scan", captured_at = 30, price = 0 },
+  })
+
+  assert_equal(20, latest.captured_at)
+  assert_equal(200, latest.price)
+  assert_equal(nil, AssetService.latest_price({}))
+end)
+
+test("ranks recent gainers and losers deterministically and omits incomplete histories", function()
+  local now = 1000000
+  local movers = AssetService.top_movers({
+    [3] = {
+      { kind = "scan", captured_at = now - 30, price = 100 },
+      { kind = "scan", captured_at = now - 10, price = 50 },
+    },
+    [2] = {
+      { kind = "scan", captured_at = now - 30, price = 100 },
+      { kind = "scan", captured_at = now - 10, price = 200 },
+    },
+    [1] = {
+      { kind = "scan", captured_at = now - 30, price = 100 },
+      { kind = "scan", captured_at = now - 10, price = 200 },
+    },
+    [4] = { { kind = "scan", captured_at = now - 10, price = 99 } },
+  }, now, 5)
+
+  assert_equal(2, #movers.gainers)
+  assert_equal(1, movers.gainers[1].item_id)
+  assert_equal(100, movers.gainers[1].first_price)
+  assert_equal(200, movers.gainers[1].last_price)
+  assert_equal(100, movers.gainers[1].change_percent)
+  assert_equal(now - 30, movers.gainers[1].first_captured_at)
+  assert_equal(1, #movers.losers)
+  assert_equal(3, movers.losers[1].item_id)
+  assert_equal(-50, movers.losers[1].change_percent)
+end)
+
 test("builds an asset summary with core values, coverage, and item source distribution", function()
   local summary = AssetService.build_summary({
     characters = {

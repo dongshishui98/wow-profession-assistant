@@ -31,6 +31,166 @@ local function is_positive_finite(value)
   return is_finite_nonnegative(value) and value > 0
 end
 
+local DAY_SECONDS = 24 * 60 * 60
+local WEEK_SECONDS = 7 * DAY_SECONDS
+local MARKET_RAW_WINDOW_SECONDS = 7 * DAY_SECONDS
+local MARKET_RETENTION_SECONDS = 90 * DAY_SECONDS
+
+local function market_point_time(point)
+  if type(point) ~= "table" then return nil end
+  if point.kind == "weekly_average" then return point.ended_at end
+  return point.captured_at
+end
+
+local function market_point_is_valid(point)
+  return type(point) == "table"
+    and is_positive_finite(point.price)
+    and is_finite_nonnegative(market_point_time(point))
+end
+
+local function market_week_bounds(captured_at)
+  -- 1970-01-01 was a Thursday; adding three days aligns weeks to Monday.
+  local week = math.floor((math.floor(captured_at / DAY_SECONDS) + 3) / 7)
+  local started_at = (week * 7 - 3) * DAY_SECONDS
+  return week, started_at, started_at + WEEK_SECONDS - 1
+end
+
+local function market_point_less(left, right)
+  local left_time, right_time = market_point_time(left), market_point_time(right)
+  if left_time ~= right_time then return left_time < right_time end
+  return tostring(left.kind or "") < tostring(right.kind or "")
+end
+
+function AssetService.prune_market_history(history, now)
+  if type(history) ~= "table" or not is_finite_nonnegative(now) then return history end
+
+  local raw_cutoff = now - MARKET_RAW_WINDOW_SECONDS
+  local retention_cutoff = now - MARKET_RETENTION_SECONDS
+  local retained, weekly = {}, {}
+
+  for _, point in ipairs(history) do
+    if market_point_is_valid(point) then
+      local point_time = market_point_time(point)
+      if point_time >= retention_cutoff then
+        if point.kind == "scan" and point.captured_at >= raw_cutoff then
+          retained[#retained + 1] = {
+            kind = "scan", captured_at = point.captured_at, price = point.price,
+            source = point.source or "auctionator_full_scan",
+          }
+        elseif point.kind == "weekly_average" then
+          retained[#retained + 1] = {
+            kind = "weekly_average", started_at = point.started_at, ended_at = point.ended_at,
+            price = point.price,
+          }
+        else
+          local week, started_at, ended_at = market_week_bounds(point.captured_at)
+          local group = weekly[week] or { total = 0, count = 0, started_at = started_at, ended_at = ended_at }
+          weekly[week] = group
+          group.total = group.total + point.price
+          group.count = group.count + 1
+        end
+      end
+    end
+  end
+
+  for _, group in pairs(weekly) do
+    local price = group.total / group.count
+    if is_positive_finite(price) then
+      retained[#retained + 1] = {
+        kind = "weekly_average", started_at = group.started_at, ended_at = group.ended_at, price = price,
+      }
+    end
+  end
+
+  table.sort(retained, market_point_less)
+  for index = #history, 1, -1 do history[index] = nil end
+  for index, point in ipairs(retained) do history[index] = point end
+  return history
+end
+
+function AssetService.record_market_scan(db, captured_at, prices)
+  if type(db) ~= "table" or not is_finite_nonnegative(captured_at) or type(prices) ~= "table" then return end
+
+  for item_id, quote in pairs(prices) do
+    local price = type(quote) == "table" and (quote.price or quote.unit_price_copper) or nil
+    if type(item_id) == "number" and quote and quote.status == "ok" and is_positive_finite(price) then
+      db.asset_market_history = db.asset_market_history or {}
+      local history = db.asset_market_history[item_id] or {}
+      db.asset_market_history[item_id] = history
+      local replaced = false
+      for index, point in ipairs(history) do
+        if point.kind == "scan" and point.captured_at == captured_at then
+          history[index] = {
+            kind = "scan", captured_at = captured_at, price = price, source = "auctionator_full_scan",
+          }
+          replaced = true
+          break
+        end
+      end
+      if not replaced then
+        history[#history + 1] = {
+          kind = "scan", captured_at = captured_at, price = price, source = "auctionator_full_scan",
+        }
+      end
+      AssetService.prune_market_history(history, captured_at)
+    end
+  end
+end
+
+function AssetService.latest_price(history)
+  local latest
+  for _, point in ipairs(history or {}) do
+    if market_point_is_valid(point) and (not latest or market_point_less(latest, point)) then latest = point end
+  end
+  return latest
+end
+
+function AssetService.top_movers(histories, now, limit)
+  local result = { gainers = {}, losers = {} }
+  if type(histories) ~= "table" or not is_finite_nonnegative(now) then return result end
+  limit = math.floor(tonumber(limit) or 5)
+  if limit <= 0 then return result end
+
+  local cutoff = now - MARKET_RAW_WINDOW_SECONDS
+  for item_id, history in pairs(histories) do
+    local first, last
+    for _, point in ipairs(history or {}) do
+      if point.kind == "scan" and market_point_is_valid(point) and point.captured_at >= cutoff and point.captured_at <= now then
+        if not first or point.captured_at < first.captured_at then first = point end
+        if not last or point.captured_at > last.captured_at then last = point end
+      end
+    end
+    if first and last and first.captured_at ~= last.captured_at then
+      local change_percent = (last.price - first.price) / first.price * 100
+      if is_finite_nonnegative(math.abs(change_percent)) then
+        local mover = {
+          item_id = item_id, first_price = first.price, last_price = last.price,
+          first_captured_at = first.captured_at, last_captured_at = last.captured_at,
+          change_percent = change_percent,
+        }
+        if change_percent > 0 then result.gainers[#result.gainers + 1] = mover end
+        if change_percent < 0 then result.losers[#result.losers + 1] = mover end
+      end
+    end
+  end
+
+  local function item_id_less(left, right)
+    if type(left.item_id) == "number" and type(right.item_id) == "number" then return left.item_id < right.item_id end
+    return tostring(left.item_id) < tostring(right.item_id)
+  end
+  table.sort(result.gainers, function(left, right)
+    if left.change_percent ~= right.change_percent then return left.change_percent > right.change_percent end
+    return item_id_less(left, right)
+  end)
+  table.sort(result.losers, function(left, right)
+    if left.change_percent ~= right.change_percent then return left.change_percent < right.change_percent end
+    return item_id_less(left, right)
+  end)
+  while #result.gainers > limit do table.remove(result.gainers) end
+  while #result.losers > limit do table.remove(result.losers) end
+  return result
+end
+
 local function safe_add(total, amount)
   if not is_finite_nonnegative(total) or not is_finite_nonnegative(amount) then return total end
   local result = total + amount
