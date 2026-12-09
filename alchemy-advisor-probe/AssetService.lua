@@ -4,6 +4,7 @@ local CORE_KINDS = {
   materials = true,
   products = true,
   consumables = true,
+  other = true,
 }
 
 local PHYSICAL_SOURCES = { "bags", "character_bank", "mail" }
@@ -334,6 +335,7 @@ function AssetService.build_summary(input)
         materials = { kind = "materials", quantity = 0, value = 0, items = {} },
         products = { kind = "products", quantity = 0, value = 0, items = {} },
         consumables = { kind = "consumables", quantity = 0, value = 0, items = {} },
+        other = { kind = "other", quantity = 0, value = 0, items = {} },
       },
     }
     summary.characters[#summary.characters + 1] = row

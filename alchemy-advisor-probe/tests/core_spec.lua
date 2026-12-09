@@ -370,16 +370,18 @@ test("builds an asset summary with core values, coverage, and item source distri
   assert_equal(16, summary.topbar.mail_value)
   assert_equal(316, summary.topbar.core_asset_value)
   assert_equal(2, summary.topbar.estimated_kind_count)
-  assert_equal(3, summary.topbar.core_kind_count)
+  assert_equal(4, summary.topbar.core_kind_count)
   assert_equal(2, summary.coverage.estimated_kind_count)
-  assert_equal(3, summary.coverage.core_kind_count)
+  assert_equal(4, summary.coverage.core_kind_count)
   assert_equal(5, summary.characters[1].categories.materials.quantity)
   assert_equal(50, summary.characters[1].categories.materials.value)
   assert_equal(1, summary.characters[1].categories.products.quantity)
   assert_equal(0, summary.characters[1].categories.products.value)
-  assert_equal(1, #summary.unvalued_items)
+  assert_equal(2, #summary.unvalued_items)
   assert_equal(300, summary.unvalued_items[1].item_id)
   assert_equal(1, summary.unvalued_items[1].quantity)
+  assert_equal(400, summary.unvalued_items[2].item_id)
+  assert_equal(9, summary.unvalued_items[2].quantity)
   assert_equal(6, summary.item_sources[100].bags.quantity)
   assert_equal(3, summary.item_sources[100].character_bank.quantity)
   assert_equal(4, summary.item_sources[100].characters.alt.bags.quantity)
@@ -2842,6 +2844,35 @@ test("caps investment plans and defaults the panel to investment profit", functi
   assert_equal("invalid_max_crafts", entry:set_panel_max_crafts(0).status)
 end)
 
+test("values other assets from live prices or history and keeps unpriced assets pending", function()
+  local model = AssetPageService.build_asset_page_model({
+    current_owner_id = "main", now = 1000,
+    snapshots = { status = "partial", captured_at = 999, characters = {
+      main = { owner_id = "main", owner_label = "主号", bags = {
+        { item_id = 301, quantity = 2, name = "实时装备", class_name = "Armor", tradable = true },
+        { item_id = 302, quantity = 3, name = "历史装备", class_name = "Armor", tradable = true },
+        { item_id = 303, quantity = 4, name = "未知装备", class_name = "Armor", tradable = true },
+      } },
+    } },
+    valuations = { [301] = { status = "ok", unit_price_copper = 7, collected_at = 1000 } },
+    asset_market_history = {
+      [301] = { { kind = "scan", captured_at = 900, price = 5 } },
+      [302] = { { kind = "scan", captured_at = 900, price = 11 } },
+    },
+  })
+
+  assert_equal(47, model.topbar.total_asset_value)
+  assert_equal(47, model.topbar.bags_value)
+  assert_equal(3, model.topbar.core_kind_count)
+  assert_equal(2, model.topbar.estimated_kind_count)
+  assert_equal(1, model.topbar.unvalued.kind_count)
+  assert_equal(303, model.topbar.unvalued.items[1].item_id)
+  assert_equal("other", model.characters[1].groups[1].kind)
+  assert_equal("historical", model.characters[1].groups[1].items[1].pricing_state)
+  assert_equal("latest", model.characters[1].groups[1].items[2].pricing_state)
+  assert_equal("unvalued", model.characters[1].unvalued_items[1].pricing_state)
+end)
+
 test("builds an asset page with current character first, grouped priorities, and unvalued items", function()
   local model = AssetPageService.build_asset_page_model({
     current_owner_id = "main", now = 1000,
@@ -2866,13 +2897,13 @@ test("builds an asset page with current character first, grouped priorities, and
   assert_equal(80, model.topbar.auction_value)
   assert_equal(50, model.topbar.bags_value + model.topbar.bank_value)
   assert_equal(0, model.topbar.mail_value)
-  assert_equal(1, model.topbar.unvalued.kind_count)
+  assert_equal(2, model.topbar.unvalued.kind_count)
   assert_equal("main", model.characters[1].owner_id)
   assert_equal(true, model.characters[1].expanded)
   assert_equal(false, model.characters[2].expanded)
   assert_equal("materials", model.characters[1].groups[1].kind)
   assert_equal(true, model.characters[1].groups[1].profession_priority)
-  assert_equal(nil, model.characters[2].unvalued_items[1])
+  assert_equal(3, model.characters[2].unvalued_items[1].item_id)
   assert_equal(2, model.characters[1].unvalued_items[1].item_id)
   assert_equal(1, model.characters[1].unvalued_items[1].quantity)
   assert_equal(4, model.characters[1].groups[1].items[1].auction_quantity)

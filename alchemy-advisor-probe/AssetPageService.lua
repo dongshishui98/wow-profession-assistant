@@ -146,7 +146,7 @@ local function build_character(character, input, item_info, summary, histories)
     row.current_value = row.unit_price and row.quantity * row.unit_price or 0
     row.history = copy_history(histories[row.item_id])
     row.source_distribution = summary.item_sources[row.item_id] or row.source_distribution
-    if row.pricing_state == "unvalued" and (row.kind == "materials" or row.kind == "products" or row.kind == "consumables") then
+    if row.pricing_state == "unvalued" then
       unvalued_items[#unvalued_items + 1] = row
     else
       groups[row.kind] = groups[row.kind] or { kind = row.kind, items = {}, value = 0, quantity = 0 }
@@ -186,8 +186,18 @@ function AssetPageService.build_asset_page_model(input)
   for item_id, info in pairs(input.item_info or input.items or {}) do item_info[item_id] = info end
   add_snapshot_metadata(item_info, characters)
   local histories = input.asset_market_history or input.histories or {}
+  local summary_valuations = {}
+  for item_id, quote in pairs(input.valuations or {}) do
+    if quote_for(input.valuations, item_id) then summary_valuations[item_id] = quote end
+  end
+  for item_id, history in pairs(histories) do
+    if not quote_for(summary_valuations, item_id) then
+      local latest = AssetService.latest_price(history)
+      if latest then summary_valuations[item_id] = { unit_price_copper = latest.price } end
+    end
+  end
   local summary = AssetService.build_summary({
-    characters = summary_characters(characters), items = item_info, valuations = input.valuations or {},
+    characters = summary_characters(characters), items = item_info, valuations = summary_valuations,
   })
   local model = {
     status = snapshots.status or "unavailable", captured_at = snapshots.captured_at or input.captured_at,
