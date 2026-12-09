@@ -2873,6 +2873,27 @@ test("values other assets from live prices or history and keeps unpriced assets 
   assert_equal("unvalued", model.characters[1].unvalued_items[1].pricing_state)
 end)
 
+test("preserves canonical snapshot item classes for material grouping and movers", function()
+  local day = 24 * 60 * 60
+  local model = AssetPageService.build_asset_page_model({
+    current_owner_id = "main", now = 2 * day,
+    snapshots = { status = "partial", characters = {
+      main = { owner_id = "main", owner_label = "主号", bags = {
+        { item_id = 3501, quantity = 2, name = "规范草药", item_class = "Trade Goods", item_subclass = "Herb", tradable = true },
+      } },
+    } },
+    valuations = { [3501] = { status = "ok", unit_price_copper = 20 } },
+    asset_market_history = { [3501] = {
+      { kind = "scan", captured_at = day, price = 10 },
+      { kind = "scan", captured_at = 2 * day, price = 20 },
+    } },
+  })
+
+  assert_equal("materials", model.characters[1].groups[1].kind)
+  assert_equal(3501, model.movers.gainers[1].item_id)
+  assert_equal("materials", model.movers.gainers[1].kind)
+end)
+
 test("uses actual listing buyouts for character previews without hiding unpriced physical stock", function()
   local model = AssetPageService.build_asset_page_model({
     current_owner_id = "main", now = 1000,

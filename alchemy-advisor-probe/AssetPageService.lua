@@ -78,8 +78,11 @@ local function add_snapshot_metadata(item_info, characters)
       for _, item in ipairs(source_entries(character[source_name])) do
         if type(item.item_id) == "number" and item_info[item.item_id] == nil then
           item_info[item.item_id] = {
-            item_id = item.item_id, name = item.name, class_name = item.class_name,
-            subclass_name = item.subclass_name, tradable = item.tradable,
+            item_id = item.item_id, name = item.name,
+            item_class = item.item_class or item.class_name,
+            item_subclass = item.item_subclass or item.subclass_name,
+            class_name = item.class_name, subclass_name = item.subclass_name,
+            tradable = item.tradable,
           }
         end
       end
