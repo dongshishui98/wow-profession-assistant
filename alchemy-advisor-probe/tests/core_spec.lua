@@ -171,6 +171,24 @@ test("merges existing and newly expired points into one weighted weekly average"
   assert_equal(now - 5 * day - 1, history[1].ended_at)
 end)
 
+test("preserves a weekly average sample count above the raw point cap", function()
+  local day = 24 * 60 * 60
+  local now = 100 * day
+  local history = {
+    {
+      kind = "weekly_average", started_at = now - 12 * day, ended_at = now - 5 * day - 1,
+      price = 100, sample_count = AssetService.MAX_MARKET_RAW_POINTS_PER_ITEM + 1,
+    },
+    { kind = "scan", captured_at = now - 9 * day, price = 400, source = "auctionator_full_scan" },
+  }
+
+  AssetService.prune_market_history(history, now)
+
+  assert_equal(1, #history)
+  assert_equal(AssetService.MAX_MARKET_RAW_POINTS_PER_ITEM + 2, history[1].sample_count)
+  assert_equal(100 + 300 / (AssetService.MAX_MARKET_RAW_POINTS_PER_ITEM + 2), history[1].price)
+end)
+
 test("removes market history older than ninety days and skips invalid prices", function()
   local day = 24 * 60 * 60
   local now = 100 * day

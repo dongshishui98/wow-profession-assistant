@@ -126,7 +126,7 @@ function AssetService.prune_market_history(history, now)
         elseif point.kind == "weekly_average" then
           local sample_count = type(point.sample_count) == "number"
             and point.sample_count > 0 and point.sample_count % 1 == 0
-            and point.sample_count <= AssetService.MAX_MARKET_RAW_POINTS_PER_ITEM
+            and is_finite_nonnegative(point.sample_count)
             and point.sample_count or 1
           add_to_week(point, point.started_at or point.ended_at, sample_count)
         else
