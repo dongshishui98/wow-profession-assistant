@@ -35,6 +35,8 @@ local DAY_SECONDS = 24 * 60 * 60
 local WEEK_SECONDS = 7 * DAY_SECONDS
 local MARKET_RAW_WINDOW_SECONDS = 7 * DAY_SECONDS
 local MARKET_RETENTION_SECONDS = 90 * DAY_SECONDS
+AssetService.MAX_MARKET_RAW_POINTS_PER_ITEM = 1000
+AssetService.MAX_MARKET_HISTORY_ITEMS = 5000
 
 local function market_point_time(point)
   if type(point) ~= "table" then return nil end
@@ -61,19 +63,49 @@ local function market_point_less(left, right)
   return tostring(left.kind or "") < tostring(right.kind or "")
 end
 
+local function market_history_latest(history)
+  local latest
+  for _, point in ipairs(history or {}) do
+    if market_point_is_valid(point) and (not latest or market_point_less(latest, point)) then latest = point end
+  end
+  return latest
+end
+
+local function market_item_id_less(left, right)
+  if type(left) == "number" and type(right) == "number" then return left < right end
+  return tostring(left) < tostring(right)
+end
+
+local function enforce_market_history_item_limit(histories)
+  local items = {}
+  for item_id, history in pairs(histories or {}) do
+    local latest = market_history_latest(history)
+    items[#items + 1] = { item_id = item_id, updated_at = latest and market_point_time(latest) or -math.huge }
+  end
+  table.sort(items, function(left, right)
+    if left.updated_at ~= right.updated_at then return left.updated_at < right.updated_at end
+    return market_item_id_less(left.item_id, right.item_id)
+  end)
+  while #items > AssetService.MAX_MARKET_HISTORY_ITEMS do
+    histories[items[1].item_id] = nil
+    table.remove(items, 1)
+  end
+  return #items
+end
+
 function AssetService.prune_market_history(history, now)
   if type(history) ~= "table" or not is_finite_nonnegative(now) then return history end
 
   local raw_cutoff = now - MARKET_RAW_WINDOW_SECONDS
   local retention_cutoff = now - MARKET_RETENTION_SECONDS
-  local retained, weekly = {}, {}
+  local retained, raw_points, weekly = {}, {}, {}
 
   for _, point in ipairs(history) do
     if market_point_is_valid(point) then
       local point_time = market_point_time(point)
       if point_time >= retention_cutoff then
         if point.kind == "scan" and point.captured_at >= raw_cutoff then
-          retained[#retained + 1] = {
+          raw_points[#raw_points + 1] = {
             kind = "scan", captured_at = point.captured_at, price = point.price,
             source = point.source or "auctionator_full_scan",
           }
@@ -102,6 +134,10 @@ function AssetService.prune_market_history(history, now)
     end
   end
 
+  table.sort(raw_points, market_point_less)
+  while #raw_points > AssetService.MAX_MARKET_RAW_POINTS_PER_ITEM do table.remove(raw_points, 1) end
+  for _, point in ipairs(raw_points) do retained[#retained + 1] = point end
+
   table.sort(retained, market_point_less)
   for index = #history, 1, -1 do history[index] = nil end
   for index, point in ipairs(retained) do history[index] = point end
@@ -115,8 +151,17 @@ function AssetService.record_market_scan(db, captured_at, prices)
     local price = type(quote) == "table" and (quote.price or quote.unit_price_copper) or nil
     if type(item_id) == "number" and quote and quote.status == "ok" and is_positive_finite(price) then
       db.asset_market_history = db.asset_market_history or {}
+      local is_new_item = db.asset_market_history[item_id] == nil
       local history = db.asset_market_history[item_id] or {}
       db.asset_market_history[item_id] = history
+      if type(db.asset_market_history_item_count) ~= "number" then
+        db.asset_market_history_item_count = 0
+        for _ in pairs(db.asset_market_history) do
+          db.asset_market_history_item_count = db.asset_market_history_item_count + 1
+        end
+      elseif is_new_item then
+        db.asset_market_history_item_count = db.asset_market_history_item_count + 1
+      end
       local replaced = false
       for index, point in ipairs(history) do
         if point.kind == "scan" and point.captured_at == captured_at then
@@ -133,16 +178,15 @@ function AssetService.record_market_scan(db, captured_at, prices)
         }
       end
       AssetService.prune_market_history(history, captured_at)
+      if db.asset_market_history_item_count > AssetService.MAX_MARKET_HISTORY_ITEMS then
+        db.asset_market_history_item_count = enforce_market_history_item_limit(db.asset_market_history)
+      end
     end
   end
 end
 
 function AssetService.latest_price(history)
-  local latest
-  for _, point in ipairs(history or {}) do
-    if market_point_is_valid(point) and (not latest or market_point_less(latest, point)) then latest = point end
-  end
-  return latest
+  return market_history_latest(history)
 end
 
 function AssetService.top_movers(histories, now, limit)
@@ -174,17 +218,13 @@ function AssetService.top_movers(histories, now, limit)
     end
   end
 
-  local function item_id_less(left, right)
-    if type(left.item_id) == "number" and type(right.item_id) == "number" then return left.item_id < right.item_id end
-    return tostring(left.item_id) < tostring(right.item_id)
-  end
   table.sort(result.gainers, function(left, right)
     if left.change_percent ~= right.change_percent then return left.change_percent > right.change_percent end
-    return item_id_less(left, right)
+    return market_item_id_less(left.item_id, right.item_id)
   end)
   table.sort(result.losers, function(left, right)
     if left.change_percent ~= right.change_percent then return left.change_percent < right.change_percent end
-    return item_id_less(left, right)
+    return market_item_id_less(left.item_id, right.item_id)
   end)
   while #result.gainers > limit do table.remove(result.gainers) end
   while #result.losers > limit do table.remove(result.losers) end

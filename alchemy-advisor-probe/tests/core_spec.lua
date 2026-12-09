@@ -214,6 +214,48 @@ test("ranks recent gainers and losers deterministically and omits incomplete his
   assert_equal(-50, movers.losers[1].change_percent)
 end)
 
+test("caps recent raw scans per item while retaining the newest points", function()
+  local db = {}
+  local default_limit = AssetService.MAX_MARKET_RAW_POINTS_PER_ITEM
+  local limit = 3
+  AssetService.MAX_MARKET_RAW_POINTS_PER_ITEM = limit
+  assert_equal(1000, default_limit)
+
+  for captured_at = 1, limit + 1 do
+    AssetService.record_market_scan(db, captured_at, {
+      [3819] = { status = "ok", unit_price_copper = 100 },
+    })
+  end
+
+  local history = db.asset_market_history[3819]
+  AssetService.MAX_MARKET_RAW_POINTS_PER_ITEM = default_limit
+  assert_equal(limit, #history)
+  assert_equal(2, history[1].captured_at)
+  assert_equal(limit + 1, history[#history].captured_at)
+end)
+
+test("caps market history items by evicting the oldest update with stable item ties", function()
+  local db = {}
+  local default_limit = AssetService.MAX_MARKET_HISTORY_ITEMS
+  local limit = 3
+  AssetService.MAX_MARKET_HISTORY_ITEMS = limit
+  assert_equal(5000, default_limit)
+
+  for item_id = 1, limit + 1 do
+    AssetService.record_market_scan(db, 10, {
+      [item_id] = { status = "ok", unit_price_copper = 100 },
+    })
+  end
+
+  local count = 0
+  for _ in pairs(db.asset_market_history) do count = count + 1 end
+  AssetService.MAX_MARKET_HISTORY_ITEMS = default_limit
+  assert_equal(limit, count)
+  assert_equal(nil, db.asset_market_history[1])
+  assert_equal(true, db.asset_market_history[2] ~= nil)
+  assert_equal(true, db.asset_market_history[limit + 1] ~= nil)
+end)
+
 test("builds an asset summary with core values, coverage, and item source distribution", function()
   local summary = AssetService.build_summary({
     characters = {
