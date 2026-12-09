@@ -128,6 +128,28 @@ test("classifies normalized item classes and prices every tradable asset item", 
   assert_equal(nil, item_ids[3])
 end)
 
+test("prefers normalized item class fields over conflicting legacy fields", function()
+  assert_equal("other", AssetService.classify_item({ item_class = "Armor", class_name = "Trade Goods" }))
+  assert_equal("other", AssetService.classify_item({ item_subclass = "Armor", subclass_name = "Tradeskill" }))
+end)
+
+test("collects sorted unique tradable asset ids across every price source", function()
+  local item_ids = Entry.asset_item_ids({ characters = {
+    main = {
+      bags = { { item_id = 20 }, { item_id = 2 }, { item_id = 0 } },
+      bank = { { item_id = 9 }, { item_id = 20 }, { item_id = -4 } },
+      mail = { { item_id = 3, tradable = false }, { item_id = 9 } },
+      auctions = { { item_id = 7 }, { item_id = 2 } },
+    },
+  } })
+
+  assert_equal(2, item_ids[1])
+  assert_equal(7, item_ids[2])
+  assert_equal(9, item_ids[3])
+  assert_equal(20, item_ids[4])
+  assert_equal(nil, item_ids[5])
+end)
+
 test("records distinct recent market scans and replaces a duplicate timestamp", function()
   local now = 1000000
   local db = {}
