@@ -503,10 +503,12 @@ local function append_asset_container_items(environment, destination, containers
     local slots = type(container) == "table" and (container.itemID ~= nil and { container } or container.slots or container)
     if type(slots) == "table" then
       for _, item in pairs(slots) do
-        if type(item) == "table" and (item.itemID ~= nil or item.item_id ~= nil) then
+        if type(item) == "table" and next(item) ~= nil then
           local normalized = asset_item_metadata(environment, item)
           if not normalized then return false end
           destination[#destination + 1] = normalized
+        elseif item ~= nil then
+          return false
         end
       end
     end
@@ -601,20 +603,32 @@ function Adapter:read_account_asset_snapshots()
           local is_current = name == current_label or name == owner.owner_name or name == current_key
           local character = is_current and current or make_character(name, name, "cached")
           local bags, bank_items, mail_items = {}, {}, {}
-          local valid = append_asset_container_items(environment, bags, cached.bags)
-            and append_asset_container_items(environment, bank_items, cached.bank)
+          local bags_valid = append_asset_container_items(environment, bags, cached.bags)
+          local bank_valid = append_asset_container_items(environment, bank_items, cached.bank)
             and append_asset_container_items(environment, bank_items, cached.bankTabs)
-            and append_asset_container_items(environment, mail_items, cached.mail)
-          if valid then
-            if type(cached.bags) == "table" and (not is_current or character.availability.bags ~= "available") then
+          local mail_valid = append_asset_container_items(environment, mail_items, cached.mail)
+          if type(cached.bags) == "table" then
+            if bags_valid and (not is_current or character.availability.bags ~= "available") then
               character.bags, character.availability.bags = sort_asset_items(environment, bags), "available"
+            elseif not bags_valid then
+              character.availability.bags = "incompatible"
             end
-            if (type(cached.bank) == "table" or type(cached.bankTabs) == "table") and (not is_current or character.availability.bank ~= "available") then
+          end
+          if type(cached.bank) == "table" or type(cached.bankTabs) == "table" then
+            if bank_valid and (not is_current or character.availability.bank ~= "available") then
               character.bank, character.availability.bank = sort_asset_items(environment, bank_items), "available"
+            elseif not bank_valid then
+              character.availability.bank = "incompatible"
             end
-            if type(cached.mail) == "table" and (not is_current or character.availability.mail ~= "available") then
+          end
+          if type(cached.mail) == "table" then
+            if mail_valid and (not is_current or character.availability.mail ~= "available") then
               character.mail, character.availability.mail = sort_asset_items(environment, mail_items), "available"
+            elseif not mail_valid then
+              character.availability.mail = "incompatible"
             end
+          end
+          if bags_valid and bank_valid and mail_valid then
             local cash = cached.cash_copper or cached.money or cached.cash
             if (not is_current or character.availability.cash ~= "available") and valid_nonnegative_number(cash) then character.cash_copper, character.availability.cash = cash, "available" end
             local mail_cash = cached.mail_cash_copper or cached.mailMoney or cached.mail_money

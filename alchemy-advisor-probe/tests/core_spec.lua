@@ -2671,6 +2671,21 @@ test("asset snapshots preserve item ids from keyed cache slots and expose unavai
   assert_equal("unavailable", result.characters["小号-无限"].availability.bank)
 end)
 
+test("marks cached bags incompatible for a populated slot without a normalizable item", function()
+  local result = Adapter.new({
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    syndicator = { API = {
+      GetAllCharacters = function() return { "小号-无限" } end,
+      GetByCharacterFullName = function() return {
+        bags = { [4] = { [17] = { itemCount = 6 } } },
+      } end,
+    } },
+  }):read_account_asset_snapshots()
+
+  assert_equal("incompatible", result.characters["小号-无限"].availability.bags)
+  assert_equal(0, #result.characters["小号-无限"].bags)
+end)
+
 test("marks current bag data incompatible when a populated slot cannot be normalized", function()
   local result = Adapter.new({
     get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
