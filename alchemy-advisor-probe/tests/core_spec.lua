@@ -1014,6 +1014,69 @@ test("reports unavailable when Auctionator price history entry points are absent
   assert_equal(0, #result.points)
 end)
 
+test("reports an incompatible history result after an asynchronous database failure once", function()
+  local deferred_callback
+  local result
+  local callback_count = 0
+  local adapter = Adapter.new({
+    get_item_link = function() return "item:3819" end,
+    auctionator = {
+      Utilities = {
+        DBKeyFromLink = function(_, callback) deferred_callback = callback end,
+      },
+      Database = {
+        GetPriceHistory = function() error("database format changed") end,
+      },
+    },
+  })
+
+  adapter:read_auctionator_history(3819, function(value)
+    callback_count = callback_count + 1
+    result = value
+  end)
+  assert_equal(0, callback_count)
+
+  deferred_callback({ "item:3819" })
+  deferred_callback({ "item:3819" })
+
+  assert_equal(1, callback_count)
+  assert_equal("incompatible", result.status)
+  assert_equal(0, #result.points)
+end)
+
+test("filters non-finite prices and malformed Auctionator history days", function()
+  local result
+  Adapter.new({
+    get_item_link = function() return "item:3819" end,
+    auctionator = {
+      Utilities = {
+        DBKeyFromLink = function(_, callback) callback({ "item:3819" }) end,
+      },
+      Database = {
+        GetPriceHistory = function()
+          return {
+            { rawDay = 19999, minSeen = math.huge },
+            { rawDay = 20000.5, minSeen = 20 },
+            { rawDay = math.huge, minSeen = 30 },
+            { rawDay = -math.huge, minSeen = 40 },
+            { rawDay = 0 / 0, minSeen = 50 },
+            { rawDay = 20001, minSeen = 0 / 0, maxSeen = math.huge },
+            { rawDay = 20002, minSeen = 0 / 0, maxSeen = 456 },
+            { rawDay = 20000, minSeen = 123 },
+          }
+        end,
+      },
+    },
+  }):read_auctionator_history(3819, function(value) result = value end)
+
+  assert_equal("ok", result.status)
+  assert_equal(2, #result.points)
+  assert_equal(20000 * 24 * 60 * 60, result.points[1].timestamp)
+  assert_equal(123, result.points[1].price)
+  assert_equal(20002 * 24 * 60 * 60, result.points[2].timestamp)
+  assert_equal(456, result.points[2].price)
+end)
+
 test("reports an incompatible result when one public API call fails", function()
   local adapter = Adapter.new({
     auctionator = {

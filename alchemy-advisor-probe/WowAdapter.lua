@@ -364,6 +364,12 @@ function Adapter:read_auctionator_history(item_id, callback)
     return
   end
 
+  local function finite_positive(value)
+    return type(value) == "number" and value > 0 and value < math.huge
+  end
+  local function valid_raw_day(value)
+    return type(value) == "number" and value >= 0 and value < math.huge and value % 1 == 0
+  end
   local function read_history(db_keys)
     if type(db_keys) ~= "table" then error("invalid Auctionator database keys") end
     local points_by_day = {}
@@ -373,9 +379,8 @@ function Adapter:read_auctionator_history(item_id, callback)
       for _, row in ipairs(history) do
         local raw_day = row and row.rawDay
         local price = row and row.minSeen
-        if type(price) ~= "number" or price <= 0 then price = row and row.maxSeen end
-        if type(raw_day) == "number" and raw_day >= 0 and type(price) == "number" and price > 0
-          and points_by_day[raw_day] == nil then
+        if not finite_positive(price) then price = row and row.maxSeen end
+        if valid_raw_day(raw_day) and finite_positive(price) and points_by_day[raw_day] == nil then
           points_by_day[raw_day] = {
             timestamp = raw_day * 24 * 60 * 60,
             price = price,
