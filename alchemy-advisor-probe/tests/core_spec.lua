@@ -2755,6 +2755,26 @@ test("excludes unlinked Syndicator asset cache when no owner links exist", funct
   assert_equal(1, count)
 end)
 
+test("keeps current live assets when its linked Syndicator label differs", function()
+  local result = Adapter.new({
+    db = { syndicator_owner_links = {
+      ["Player-main"] = { owner_id = "Player-main", owner_label = "主号-无限", syndicator_owner = "旧名字-旧服务器" },
+    } },
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    backpack_container_ids = { 0 },
+    container = {
+      GetContainerNumSlots = function() return 1 end,
+      GetContainerItemInfo = function() return { itemID = 3819, stackCount = 2 } end,
+    },
+    syndicator = { API = {
+      GetAllCharacters = function() return { "旧名字-旧服务器" } end,
+      GetByCharacterFullName = function() return { bags = { { { itemID = 3819, itemCount = 99 } } } } end,
+    } },
+  }):read_account_asset_snapshots()
+
+  assert_equal(2, result.characters["Player-main"].bags[1].quantity)
+end)
+
 test("asset snapshots degrade without Syndicator and never invent auctions", function()
   local result = Adapter.new({
     now = function() return 8 end,

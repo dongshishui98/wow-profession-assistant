@@ -621,8 +621,9 @@ function Adapter:read_account_asset_snapshots()
       for _, name in pairs(names) do
         local cached = type(name) == "string" and safe_call(api, "GetByCharacterFullName", name) or nil
         if type(cached) == "table" then
-          local is_current = name == current_label or name == owner.owner_name or name == current_key
           local link = links_by_syndicator_owner[name]
+          local is_current = name == current_label or name == owner.owner_name or name == current_key
+            or (link and link.owner_id == current_key)
           local character = nil
           if is_current then
             character = current
