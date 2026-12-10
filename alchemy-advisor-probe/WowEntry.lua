@@ -69,13 +69,13 @@ function Entry.asset_item_ids(snapshots)
 end
 
 function Entry:build_asset_page_model()
+  if self.asset_history_building then return self.asset_history_last_model end
+  self.asset_history_building = true
   local db = self.adapter:get_db() or self.db or {}
   local owner = self.adapter:get_current_owner()
   local now = type(self.adapter.environment.now) == "function" and self.adapter.environment.now() or nil
   local snapshots = self.adapter:read_account_asset_snapshots()
-  for _, item_id in ipairs(Entry.asset_item_ids(snapshots)) do
-    self:request_asset_auctionator_history(item_id)
-  end
+  local item_ids = Entry.asset_item_ids(snapshots)
   local model = AssetPageService.build_asset_page_model({
     snapshots = snapshots,
     current_owner_id = owner.owner_id,
@@ -87,25 +87,61 @@ function Entry:build_asset_page_model()
   })
   model.page = "assets"
   model.chart_now = now
+  self.asset_history_last_model = model
+  self:request_asset_auctionator_history(item_ids)
+  self.asset_history_building = false
+  if self.asset_history_refresh_pending then
+    self.asset_history_refresh_pending = false
+    return self:build_asset_page_model()
+  end
   return model
 end
 
-function Entry:request_asset_auctionator_history(item_id)
-  if self.asset_auctionator_history_requested[item_id] then return end
-  self.asset_auctionator_history_requested[item_id] = true
-  self.adapter:read_auctionator_history(item_id, function(result)
-    if self.panel_page ~= "assets" then return end
-    local current_item_ids = Entry.asset_item_ids(self.adapter:read_account_asset_snapshots())
-    local relevant = false
-    for _, current_item_id in ipairs(current_item_ids) do
-      if current_item_id == item_id then relevant = true break end
+function Entry:render_asset_history_refresh()
+  if self.panel_page ~= "assets" then return end
+  local model = self:build_asset_page_model()
+  if self.panel and type(self.panel.render_asset) == "function" then self.panel:render_asset(model)
+  elseif self.panel and type(self.panel.render) == "function" then self.panel:render(model) end
+end
+
+function Entry:refresh_asset_history_if_needed()
+  if self.asset_history_building or not self.asset_history_refresh_pending then return end
+  self.asset_history_refresh_pending = false
+  self:render_asset_history_refresh()
+end
+
+function Entry:schedule_asset_history_refresh()
+  if self.asset_history_building or self.asset_history_refresh_scheduled then return end
+  local timer = self.adapter.environment.C_Timer or _G.C_Timer
+  if type(timer) == "table" and type(timer.After) == "function" then
+    self.asset_history_refresh_scheduled = true
+    timer.After(0, function()
+      self.asset_history_refresh_scheduled = false
+      self:refresh_asset_history_if_needed()
+    end)
+  else
+    self:refresh_asset_history_if_needed()
+  end
+end
+
+function Entry:request_asset_auctionator_history(item_ids)
+  if type(item_ids) == "number" then item_ids = { item_ids } end
+  for _, item_id in ipairs(item_ids or {}) do
+    if not self.asset_auctionator_history_requested[item_id] then
+      self.asset_auctionator_history_requested[item_id] = true
+      self.adapter:read_auctionator_history(item_id, function(result)
+        self.asset_auctionator_history[item_id] = type(result) == "table" and result.points or {}
+        if self.panel_page ~= "assets" then return end
+        local relevant = false
+        for _, current_item_id in ipairs(Entry.asset_item_ids(self.adapter:read_account_asset_snapshots())) do
+          if current_item_id == item_id then relevant = true break end
+        end
+        if not relevant then return end
+        self.asset_history_refresh_pending = true
+        self:schedule_asset_history_refresh()
+      end)
     end
-    if not relevant then return end
-    self.asset_auctionator_history[item_id] = type(result) == "table" and result.points or {}
-    local model = self:build_asset_page_model()
-    if self.panel and type(self.panel.render_asset) == "function" then self.panel:render_asset(model)
-    elseif self.panel and type(self.panel.render) == "function" then self.panel:render(model) end
-  end)
+  end
 end
 
 function Entry:set_panel_page(page)

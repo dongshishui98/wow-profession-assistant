@@ -173,9 +173,13 @@ local function build_character(character, input, item_info, summary, histories)
     end
     row.last_price = latest and latest.price or nil
     row.current_value = (row.unit_price and row.physical_quantity * row.unit_price or 0) + (row.auction_value or 0)
+    local primary_history = copy_history(histories[row.item_id])
     row.history = {
-      primary = copy_history(histories[row.item_id]),
+      primary = primary_history,
       auctionator_reference = copy_reference_history((input.auctionator_history or {})[row.item_id]),
+      raw_points = primary_history.raw_points,
+      weekly_averages = primary_history.weekly_averages,
+      hover_points = primary_history.hover_points,
     }
     row.source_distribution = summary.item_sources[row.item_id] or row.source_distribution
     if not row.unit_price and row.physical_quantity > 0 then

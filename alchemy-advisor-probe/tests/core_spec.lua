@@ -3295,6 +3295,9 @@ test("keeps Auctionator reference history separate from primary asset history an
   assert_equal("auctionator_full_scan", item.history.primary.hover_points[1].source)
   assert_equal(1, #item.history.auctionator_reference.hover_points)
   assert_equal("auctionator_history_reference", item.history.auctionator_reference.hover_points[1].source)
+  assert_equal(1, #item.history.hover_points)
+  assert_equal("auctionator_full_scan", item.history.hover_points[1].source)
+  assert_equal(nil, item.history.hover_points[2])
   assert_equal(1, #model.item_history[3819].hover_points)
 end)
 
@@ -3350,6 +3353,40 @@ test("entry supplies cached Auctionator reference history and refreshes the open
   assert_equal(1, #refreshed_item.history.auctionator_reference.hover_points)
   assert_equal("auctionator_history_reference", refreshed_item.history.auctionator_reference.hover_points[1].source)
   assert_equal(nil, db.asset_market_history)
+end)
+
+test("entry batches synchronous Auctionator history callbacks into one asset refresh", function()
+  local requested, rendered = {}, {}
+  local entry = Entry.new({
+    db = {},
+    now = function() return 100 end,
+    panel = { render_asset = function(_, model) rendered[#rendered + 1] = model end },
+    print = function() end,
+  })
+  entry.adapter.read_account_asset_snapshots = function()
+    return { status = "partial", characters = {
+      main = { owner_id = "main", bags = {
+        { item_id = 3819, quantity = 1, name = "同步一", class_name = "Trade Goods", tradable = true },
+        { item_id = 3820, quantity = 1, name = "同步二", class_name = "Trade Goods", tradable = true },
+      } },
+    } }
+  end
+  entry.adapter.read_auctionator_prices = function() return {} end
+  entry.adapter.get_current_owner = function() return { owner_id = "main" } end
+  entry.adapter.read_auctionator_history = function(_, item_id, callback)
+    requested[item_id] = (requested[item_id] or 0) + 1
+    callback({ status = "ok", points = {
+      { timestamp = item_id, price = item_id, source = "auctionator_history_reference" },
+    } })
+  end
+
+  entry:set_panel_page("assets")
+
+  assert_equal(1, requested[3819])
+  assert_equal(1, requested[3820])
+  assert_equal(1, #rendered)
+  assert_equal(1, #rendered[1].characters[1].unvalued_items[1].history.auctionator_reference.hover_points)
+  assert_equal(1, #rendered[1].characters[1].unvalued_items[2].history.auctionator_reference.hover_points)
 end)
 
 test("keeps account asset totals stable across owners without double-counting cached and saved bags", function()
