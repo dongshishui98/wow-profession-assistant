@@ -3225,6 +3225,12 @@ test("keeps account asset totals stable across owners without double-counting ca
   character_with_id(model_on_alt, "Player-alt")
   assert_equal(4, item_with_id(alt_on_main, 201).physical_quantity)
   assert_equal(52, item_with_id(alt_on_main, 201).current_value)
+  local historical_alt_mail = item_with_id(alt_on_main, 203)
+  assert_equal(true, historical_alt_mail ~= nil)
+  assert_equal("historical", historical_alt_mail.pricing_state)
+  assert_equal(19, historical_alt_mail.current_value)
+  assert_equal(1, historical_alt_mail.physical_quantity)
+  assert_equal(1, historical_alt_mail.source_distribution.characters["Player-alt"].mail.quantity)
 end)
 
 test("entry prices every tradable asset item for page and completed full-scan history", function()
