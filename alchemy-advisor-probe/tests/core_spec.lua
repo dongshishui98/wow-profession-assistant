@@ -884,7 +884,7 @@ test("wires safe live cash and mailbox readers into the WoW environment", functi
     GetInboxNumItems = function() return 1 end,
     GetInboxHeaderInfo = function() return nil, nil, nil, nil, 45 end,
     GetInboxItem = function(_, attachment) return attachment == 1 and "冬刺草" or nil, 3819, nil, 2 end,
-    GetItemInfo = function() return "冬刺草", nil, nil, nil, nil, "Trade Goods", "Tradeskill" end,
+    GetItemInfo = function() return "冬刺草", "|cff1eff00|Hitem:3819::::::::|h[冬刺草]|h|r", nil, nil, nil, "Trade Goods", "Tradeskill" end,
   })
 
   local environment = entry.adapter.environment
@@ -896,6 +896,7 @@ test("wires safe live cash and mailbox readers into the WoW environment", functi
   assert_equal(3819, mail.items[1].itemID)
   assert_equal(2, mail.items[1].itemCount)
   assert_equal("Trade Goods", item.class_name)
+  assert_equal("|cff1eff00|Hitem:3819::::::::|h[冬刺草]|h|r", environment.get_item_link(3819))
   assert_equal("unavailable", environment.get_auction_listings().availability)
 end)
 
@@ -3722,14 +3723,16 @@ test("labels asset chart ranges, points, and reference hover details", function(
   local now = 100 * day
   local label = Panel.asset_chart_label({ days = 7, start_at = now - 7 * day, end_at = now, max_price = 100, has_reference = true })
   assert_equal(true, label:find("近7天", 1, true) ~= nil)
-  assert_equal(true, label:find("绿实线：完整扫描", 1, true) ~= nil)
+  assert_equal(false, label:find("绿实线：完整扫描", 1, true) ~= nil)
+  local legend = Panel.asset_chart_legend({ has_reference = true })
+  assert_equal(true, legend:find("绿实线：完整扫描", 1, true) ~= nil)
   assert_equal("首次记录", Panel.asset_chart_point_label({ layer = "primary", single = true }))
   local original_timestamp = Panel.format_timestamp
   Panel.format_timestamp = function() return "2026-12-10 00:00:00" end
   local text = Panel.asset_chart_hover_text({ timestamp = now, price = 25, kind = "auctionator_reference", layer = "auctionator_reference", source = "Auctionator" })
   Panel.format_timestamp = original_timestamp
-  assert_equal(true, text:find("Auctionator 历史参考", 1, true) ~= nil)
-  assert_equal(true, text:find("来源：Auctionator", 1, true) ~= nil)
+  assert_equal(true, text:find("Auctionator 历史", 1, true) ~= nil)
+  assert_equal(false, text:find("来源：Auctionator", 1, true) ~= nil)
 end)
 
 test("maps every y tick through the plot range and leaves long reference gaps disconnected", function()
@@ -3775,6 +3778,8 @@ test("reserves the y-axis gutter and keeps all axis labels inside the chart", fu
 
   assert_equal(88, layout.plot_left)
   assert_equal(344, layout.plot_width)
+  assert_equal(46, layout.plot_top)
+  assert_equal(36, layout.plot_bottom)
   for _, label in ipairs(layout.x_labels) do
     assert_equal(true, label.left >= 0)
     assert_equal(true, label.right <= layout.chart_width)
@@ -3831,7 +3836,7 @@ end)
 test("keeps the lowest y-axis tick at least two pixels above date labels", function()
   local layout = Panel.asset_chart_layout(448, 180, { { x = 0 }, { x = 344 } })
   local lowest_y_tick_bottom = layout.plot_top + layout.plot_height + 6
-  local x_axis_label_top = layout.chart_height - 36
+  local x_axis_label_top = layout.plot_top + layout.plot_height + 8
 
   assert_equal(true, lowest_y_tick_bottom + 2 <= x_axis_label_top)
 end)

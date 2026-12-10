@@ -124,7 +124,7 @@ function Panel.asset_chart_layout(width, height, x_ticks)
   width, height = tonumber(width) or 1, tonumber(height) or 1
   local layout = {
     chart_width = width, chart_height = height,
-    plot_left = 88, plot_top = 28, plot_right = 16, plot_bottom = 48,
+    plot_left = 88, plot_top = 46, plot_right = 16, plot_bottom = 36,
     x_labels = {}, y_labels = {},
   }
   layout.plot_width = math.max(1, width - layout.plot_left - layout.plot_right)
@@ -217,8 +217,13 @@ end
 function Panel.asset_chart_label(chart)
   chart = chart or {}
   local range = chart.days == 90 and "近3月" or "近7天"
-  local reference = chart.has_reference and "灰虚线：Auctionator 历史参考" or "灰虚线：Auctionator 历史参考（无可用记录）"
-  return range .. "  价格曲线（绿实线：完整扫描；" .. reference .. "）"
+  return range .. "  价格曲线"
+end
+
+function Panel.asset_chart_legend(chart)
+  chart = chart or {}
+  local reference = chart.has_reference and "灰虚线：Auctionator 历史" or "灰虚线：Auctionator 历史（无可用记录）"
+  return "绿实线：完整扫描；" .. reference
 end
 
 function Panel.asset_chart_point_label(point)
@@ -228,13 +233,13 @@ end
 
 function Panel.asset_chart_hover_text(point)
   if not point then return "暂无本插件完整扫描记录" end
-  local timestamp = Panel.format_timestamp(point.timestamp)
+  local timestamp = Panel.format_timestamp(point.timestamp):sub(1, 16)
   local price = plain_money(point.price)
   if point.layer == "auctionator_reference" then
-    return timestamp .. "  " .. price .. "  Auctionator 历史参考  来源：" .. (point.source or "Auctionator")
+    return timestamp .. "  " .. price .. "  Auctionator 历史"
   end
-  local kind = point.kind == "weekly_average" and "weekly 周均" or "raw 扫描"
-  return timestamp .. "  " .. price .. "  " .. kind .. "  完整扫描  来源：" .. (point.source or "本插件")
+  local kind = point.kind == "weekly_average" and "周均" or "完整扫描"
+  return timestamp .. "  " .. price .. "  " .. kind
 end
 
 function Panel.asset_chart_hover(chart, cursor_x)
@@ -556,9 +561,11 @@ function Panel:ensure_asset_frames(frame)
   chart:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 8 })
   chart:SetBackdropColor(0, 0, 0, .22)
   chart.label = chart:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  chart.label:SetPoint("TOPLEFT", 8, -8); chart.label:SetWidth(432); chart.label:SetJustifyH("LEFT")
+  chart.label:SetPoint("TOPLEFT", 8, -8); chart.label:SetWidth(280); chart.label:SetJustifyH("LEFT")
+  chart.legend = chart:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  chart.legend:SetPoint("TOPLEFT", 8, -25); chart.legend:SetWidth(432); chart.legend:SetJustifyH("LEFT")
   chart.hover = chart:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  chart.hover:SetPoint("BOTTOMLEFT", 8, 8); chart.hover:SetWidth(432); chart.hover:SetJustifyH("LEFT")
+  chart.hover:SetPoint("BOTTOMLEFT", 88, 4); chart.hover:SetWidth(352); chart.hover:SetJustifyH("LEFT")
   chart:SetScript("OnEnter", function(widget) self:render_asset_hover(widget, 0) end)
   chart:SetScript("OnUpdate", function(widget)
     if type(widget.IsMouseOver) ~= "function" or not widget:IsMouseOver() or type(GetCursorPosition) ~= "function" then return end
@@ -612,6 +619,7 @@ function Panel:render_asset_chart(chart, history, now)
   for _, text in ipairs(chart.y_tick_labels) do text:Hide() end
   if #geometry.points == 0 then
     chart.label:SetText(Panel.asset_chart_label(geometry))
+    if chart.legend then chart.legend:SetText(Panel.asset_chart_legend(geometry)) end
     chart.hover:SetText("暂无本插件完整扫描记录")
     return
   end
@@ -621,12 +629,13 @@ function Panel:render_asset_chart(chart, history, now)
     if point_label then break end
   end
   chart.label:SetText(Panel.asset_chart_label(geometry) .. (point_label and "  " .. point_label or ""))
+  if chart.legend then chart.legend:SetText(Panel.asset_chart_legend(geometry)) end
   if type(chart.CreateFontString) == "function" then
     for index, tick in ipairs(geometry.x_ticks) do
       local text = chart.x_tick_labels[index] or chart:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
       local label = layout.x_labels[index]
       chart.x_tick_labels[index] = text
-      text:ClearAllPoints(); text:SetPoint(label.anchor, chart, "TOPLEFT", label.x, -144)
+      text:ClearAllPoints(); text:SetPoint(label.anchor, chart, "TOPLEFT", label.x, -layout.plot_top - layout.plot_height - 8)
       text:SetWidth(52); text:SetJustifyH("CENTER"); text:SetText(Panel.format_timestamp(tick.timestamp):sub(6, 10)); text:Show()
     end
     for index, tick in ipairs(geometry.y_ticks) do
@@ -756,6 +765,7 @@ function Panel:render_asset(model)
     frame.asset_right.detail:SetText("选择左侧物品以查看背包/银行/邮件/挂单来源与价格历史")
     self:render_asset_chart(frame.asset_right.chart, nil, model.chart_now or model.captured_at)
     frame.asset_right.chart.label:SetText("价格曲线：暂无选择")
+    if frame.asset_right.chart.legend then frame.asset_right.chart.legend:SetText("") end
     frame.asset_right.chart.hover:SetText("")
   else
     local pricing_state = item.pricing_state or (item.last_price and "historical") or "unvalued"

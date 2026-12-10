@@ -123,6 +123,12 @@ function Addon.register_wow_environment(wow)
     panel = Panel.new({ create_frame = wow.CreateFrame, parent = wow.UIParent }),
     c_item = wow.C_Item,
     get_item_icon = wow.GetItemIcon,
+    get_item_link = function(item_id)
+      if type(wow.GetItemInfo) ~= "function" then return nil end
+      local ok, _, item_link = pcall(wow.GetItemInfo, item_id)
+      if not ok then return nil end
+      return item_link or (type(item_id) == "number" and "item:" .. tostring(item_id) or nil)
+    end,
     get_item_info = function(item_id)
       if type(wow.GetItemInfo) ~= "function" then return nil end
       local ok, name, _, _, _, _, item_class, item_subclass = pcall(wow.GetItemInfo, item_id)
