@@ -76,6 +76,8 @@ function Entry:build_asset_page_model()
   local now = type(self.adapter.environment.now) == "function" and self.adapter.environment.now() or nil
   local snapshots = self.adapter:read_account_asset_snapshots()
   local item_ids = Entry.asset_item_ids(snapshots)
+  self:request_asset_auctionator_history(item_ids)
+  self.asset_history_refresh_pending = false
   local model = AssetPageService.build_asset_page_model({
     snapshots = snapshots,
     current_owner_id = owner.owner_id,
@@ -88,12 +90,7 @@ function Entry:build_asset_page_model()
   model.page = "assets"
   model.chart_now = now
   self.asset_history_last_model = model
-  self:request_asset_auctionator_history(item_ids)
   self.asset_history_building = false
-  if self.asset_history_refresh_pending then
-    self.asset_history_refresh_pending = false
-    return self:build_asset_page_model()
-  end
   return model
 end
 

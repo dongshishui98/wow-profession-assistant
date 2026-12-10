@@ -3356,7 +3356,7 @@ test("entry supplies cached Auctionator reference history and refreshes the open
 end)
 
 test("entry batches synchronous Auctionator history callbacks into one asset refresh", function()
-  local requested, rendered = {}, {}
+  local requested, rendered, asset_page_builds = {}, {}, 0
   local entry = Entry.new({
     db = {},
     now = function() return 100 end,
@@ -3380,10 +3380,17 @@ test("entry batches synchronous Auctionator history callbacks into one asset ref
     } })
   end
 
+  local original_build = AssetPageService.build_asset_page_model
+  AssetPageService.build_asset_page_model = function(input)
+    asset_page_builds = asset_page_builds + 1
+    return original_build(input)
+  end
   entry:set_panel_page("assets")
+  AssetPageService.build_asset_page_model = original_build
 
   assert_equal(1, requested[3819])
   assert_equal(1, requested[3820])
+  assert_equal(1, asset_page_builds)
   assert_equal(1, #rendered)
   assert_equal(1, #rendered[1].characters[1].unvalued_items[1].history.auctionator_reference.hover_points)
   assert_equal(1, #rendered[1].characters[1].unvalued_items[2].history.auctionator_reference.hover_points)
