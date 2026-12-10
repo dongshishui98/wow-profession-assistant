@@ -2661,6 +2661,9 @@ end)
 
 test("normalizes current and cached characters into account asset snapshots", function()
   local result = Adapter.new({
+    db = { syndicator_owner_links = {
+      ["Player-alt"] = { owner_id = "Player-alt", owner_label = "小号-无限", syndicator_owner = "小号-无限" },
+    } },
     now = function() return 77 end,
     get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
     backpack_container_ids = { 0, 5 },
@@ -2687,11 +2690,11 @@ test("normalizes current and cached characters into account asset snapshots", fu
   assert_equal(12345, result.characters["Player-main"].cash_copper)
   assert_equal(4, result.characters["Player-main"].mail[1].quantity)
   assert_equal(99, result.characters["Player-main"].mail_cash_copper)
-  assert_equal(1, result.characters["小号-无限"].bags[1].quantity)
-  assert_equal(7, result.characters["小号-无限"].bank[1].quantity)
-  assert_equal(44, result.characters["小号-无限"].cash_copper)
-  assert_equal("cached", result.characters["小号-无限"].source)
-  assert_equal(77, result.characters["小号-无限"].last_updated)
+  assert_equal(1, result.characters["Player-alt"].bags[1].quantity)
+  assert_equal(7, result.characters["Player-alt"].bank[1].quantity)
+  assert_equal(44, result.characters["Player-alt"].cash_copper)
+  assert_equal("cached", result.characters["Player-alt"].source)
+  assert_equal(77, result.characters["Player-alt"].last_updated)
 end)
 
 test("merges live linked cache and saved account asset sources by GUID", function()
@@ -2736,6 +2739,22 @@ test("merges live linked cache and saved account asset sources by GUID", functio
   assert_equal(nil, result.characters["陌生人-无限"])
 end)
 
+test("excludes unlinked Syndicator asset cache when no owner links exist", function()
+  local result = Adapter.new({
+    db = {},
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    syndicator = { API = {
+      GetAllCharacters = function() return { "陌生人-无限" } end,
+      GetByCharacterFullName = function() return { bags = { { { itemID = 3819, itemCount = 99 } } } } end,
+    } },
+  }):read_account_asset_snapshots()
+
+  assert_equal(nil, result.characters["陌生人-无限"])
+  local count = 0
+  for _ in pairs(result.characters) do count = count + 1 end
+  assert_equal(1, count)
+end)
+
 test("asset snapshots degrade without Syndicator and never invent auctions", function()
   local result = Adapter.new({
     now = function() return 8 end,
@@ -2753,6 +2772,9 @@ end)
 
 test("asset snapshots preserve item ids from keyed cache slots and expose unavailable bank", function()
   local result = Adapter.new({
+    db = { syndicator_owner_links = {
+      ["Player-alt"] = { owner_id = "Player-alt", owner_label = "小号-无限", syndicator_owner = "小号-无限" },
+    } },
     now = function() return 9 end,
     get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
     syndicator = { API = {
@@ -2761,13 +2783,16 @@ test("asset snapshots preserve item ids from keyed cache slots and expose unavai
     } },
   }):read_account_asset_snapshots()
 
-  assert_equal(3819, result.characters["小号-无限"].bags[1].item_id)
-  assert_equal(6, result.characters["小号-无限"].bags[1].quantity)
-  assert_equal("unavailable", result.characters["小号-无限"].availability.bank)
+  assert_equal(3819, result.characters["Player-alt"].bags[1].item_id)
+  assert_equal(6, result.characters["Player-alt"].bags[1].quantity)
+  assert_equal("unavailable", result.characters["Player-alt"].availability.bank)
 end)
 
 test("marks cached bags incompatible for a populated slot without a normalizable item", function()
   local result = Adapter.new({
+    db = { syndicator_owner_links = {
+      ["Player-alt"] = { owner_id = "Player-alt", owner_label = "小号-无限", syndicator_owner = "小号-无限" },
+    } },
     get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
     syndicator = { API = {
       GetAllCharacters = function() return { "小号-无限" } end,
@@ -2777,12 +2802,15 @@ test("marks cached bags incompatible for a populated slot without a normalizable
     } },
   }):read_account_asset_snapshots()
 
-  assert_equal("incompatible", result.characters["小号-无限"].availability.bags)
-  assert_equal(0, #result.characters["小号-无限"].bags)
+  assert_equal("incompatible", result.characters["Player-alt"].availability.bags)
+  assert_equal(0, #result.characters["Player-alt"].bags)
 end)
 
 test("marks malformed cached container shapes incompatible per source", function()
   local result = Adapter.new({
+    db = { syndicator_owner_links = {
+      ["Player-alt"] = { owner_id = "Player-alt", owner_label = "小号-无限", syndicator_owner = "小号-无限" },
+    } },
     get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
     syndicator = { API = {
       GetAllCharacters = function() return { "小号-无限" } end,
@@ -2790,7 +2818,7 @@ test("marks malformed cached container shapes incompatible per source", function
     } },
   }):read_account_asset_snapshots()
 
-  local availability = result.characters["小号-无限"].availability
+  local availability = result.characters["Player-alt"].availability
   assert_equal("incompatible", availability.bags)
   assert_equal("incompatible", availability.bank)
   assert_equal("incompatible", availability.mail)
@@ -2798,6 +2826,9 @@ end)
 
 test("marks scalar top-level cached sources incompatible", function()
   local result = Adapter.new({
+    db = { syndicator_owner_links = {
+      ["Player-alt"] = { owner_id = "Player-alt", owner_label = "小号-无限", syndicator_owner = "小号-无限" },
+    } },
     get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
     syndicator = { API = {
       GetAllCharacters = function() return { "小号-无限" } end,
@@ -2805,7 +2836,7 @@ test("marks scalar top-level cached sources incompatible", function()
     } },
   }):read_account_asset_snapshots()
 
-  local availability = result.characters["小号-无限"].availability
+  local availability = result.characters["Player-alt"].availability
   assert_equal("incompatible", availability.bags)
   assert_equal("incompatible", availability.bank)
   assert_equal("incompatible", availability.mail)

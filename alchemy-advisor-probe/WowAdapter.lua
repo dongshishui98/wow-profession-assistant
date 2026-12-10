@@ -542,7 +542,6 @@ function Adapter:read_account_asset_snapshots()
   end
 
   local links_by_syndicator_owner = {}
-  local has_syndicator_links = type(db.syndicator_owner_links) == "table"
   for owner_id, link in pairs(db.syndicator_owner_links or {}) do
     if type(owner_id) == "string" and owner_id:match("^Player%-")
       and type(link) == "table" and type(link.syndicator_owner) == "string" and link.syndicator_owner ~= "" then
@@ -629,8 +628,6 @@ function Adapter:read_account_asset_snapshots()
             character = current
           elseif link then
             character = make_character(link.owner_id, link.owner_label or name, "cached")
-          elseif not has_syndicator_links then
-            character = make_character(name, name, "cached")
           end
           if character then
           local bags, bank_items, mail_items = {}, {}, {}
