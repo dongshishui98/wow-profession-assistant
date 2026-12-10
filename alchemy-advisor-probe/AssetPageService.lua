@@ -63,7 +63,8 @@ local function copy_reference_history(history)
   local result = { raw_points = {}, weekly_averages = {}, hover_points = {} }
   for _, point in ipairs(history or {}) do
     if type(point) == "table" and point.source == "auctionator_history_reference"
-      and finite_positive(point.price) and type(point.timestamp) == "number" and point.timestamp >= 0 then
+      and finite_positive(point.price) and type(point.timestamp) == "number"
+      and point.timestamp == point.timestamp and point.timestamp >= 0 and point.timestamp < math.huge then
       local copy = {
         timestamp = point.timestamp,
         price = point.price,

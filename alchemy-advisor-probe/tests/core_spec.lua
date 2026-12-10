@@ -3283,6 +3283,7 @@ test("keeps Auctionator reference history separate from primary asset history an
     } },
     auctionator_history = { [3819] = {
       { timestamp = 90, price = 40, source = "auctionator_history_reference" },
+      { timestamp = math.huge, price = 1, source = "auctionator_history_reference" },
     } },
   })
 
