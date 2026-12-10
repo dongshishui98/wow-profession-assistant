@@ -2775,6 +2775,32 @@ test("keeps current live assets when its linked Syndicator label differs", funct
   assert_equal(2, result.characters["Player-main"].bags[1].quantity)
 end)
 
+test("keeps current live bags when linked cache bags are malformed", function()
+  local result = Adapter.new({
+    db = {
+      syndicator_owner_links = {
+        ["Player-main"] = { owner_id = "Player-main", owner_label = "主号-无限", syndicator_owner = "主号-无限" },
+      },
+      inventory_snapshots = {
+        ["Player-main"] = { source = "bags", items = { [3819] = { item_id = 3819, quantity = 99 } } },
+      },
+    },
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    backpack_container_ids = { 0 },
+    container = {
+      GetContainerNumSlots = function() return 1 end,
+      GetContainerItemInfo = function() return { itemID = 3819, stackCount = 2 } end,
+    },
+    syndicator = { API = {
+      GetAllCharacters = function() return { "主号-无限" } end,
+      GetByCharacterFullName = function() return { bags = { [1] = "corrupt" } } end,
+    } },
+  }):read_account_asset_snapshots()
+
+  assert_equal("available", result.characters["Player-main"].availability.bags)
+  assert_equal(2, result.characters["Player-main"].bags[1].quantity)
+end)
+
 test("asset snapshots degrade without Syndicator and never invent auctions", function()
   local result = Adapter.new({
     now = function() return 8 end,
