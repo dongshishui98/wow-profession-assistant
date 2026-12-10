@@ -3658,6 +3658,42 @@ test("builds an internal-padded seven-day chart from primary and reference layer
   assert_equal("primary_scan", Panel.asset_chart_hover(chart, chart.points[2].x).source)
 end)
 
+test("toggles the asset chart between its supported seven- and ninety-day ranges", function()
+  local panel = Panel.new({})
+
+  assert_equal(7, Panel.asset_chart_ranges[1])
+  assert_equal(90, Panel.asset_chart_ranges[2])
+  assert_equal(90, panel:toggle_asset_chart_range())
+  assert_equal(90, panel.asset_chart_days)
+  assert_equal(7, panel:toggle_asset_chart_range())
+  assert_equal(7, panel.asset_chart_days)
+end)
+
+test("marks primary segments solid and reference segments dashed while accepting flat history", function()
+  local day = 24 * 60 * 60
+  local now = 20 * day
+  local chart = Panel.asset_chart_geometry({
+    primary = { hover_points = {
+      { timestamp = now - day, price = 80, kind = "scan" },
+      { timestamp = now, price = 100, kind = "scan" },
+    } },
+    auctionator_reference = { hover_points = {
+      { timestamp = now - 2 * day, price = 40, kind = "auctionator_reference" },
+      { timestamp = now - day, price = 50, kind = "auctionator_reference" },
+    } },
+  }, now, 450, 180, 7)
+  local flat = Panel.asset_chart_geometry({ { timestamp = now, price = 25, kind = "scan", source = "legacy" } }, now, 450, 180, 7)
+  local segments_by_layer = {}
+  for _, segment in ipairs(chart.segments) do segments_by_layer[segment.layer] = segment end
+
+  assert_equal(false, segments_by_layer.primary.dashed)
+  assert_equal("primary", segments_by_layer.primary.layer)
+  assert_equal(true, segments_by_layer.auctionator_reference.dashed)
+  assert_equal("auctionator_reference", segments_by_layer.auctionator_reference.layer)
+  assert_equal("primary", flat.points[1].layer)
+  assert_equal("legacy", flat.points[1].source)
+end)
+
 test("builds ninety-day axes and marks a single primary point", function()
   local day = 24 * 60 * 60
   local now = 100 * day

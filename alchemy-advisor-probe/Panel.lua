@@ -79,6 +79,7 @@ function Panel.asset_hover_point(points, cursor_x, width)
 end
 
 Panel.asset_chart_days = 7
+Panel.asset_chart_ranges = { 7, 90 }
 Panel.asset_chart_uses_mouse = true
 local ASSET_CHART_RAW_GAP = 2 * 24 * 60 * 60
 local ASSET_CHART_WEEKLY_GAP = 14 * 24 * 60 * 60
@@ -169,11 +170,11 @@ function Panel.asset_chart_geometry(histories, now, width, height, days)
       local previous = primary_previous[point.kind]
       local max_gap = point.kind == "weekly_average" and ASSET_CHART_WEEKLY_GAP or ASSET_CHART_RAW_GAP
       if previous and point.timestamp > previous.timestamp and point.timestamp - previous.timestamp <= max_gap then
-        chart.segments[#chart.segments + 1] = { from = previous, to = point, kind = point.kind, layer = point.layer }
+        chart.segments[#chart.segments + 1] = { from = previous, to = point, kind = point.kind, layer = point.layer, dashed = false }
       end
       primary_previous[point.kind] = point
     elseif reference_previous and point.timestamp > reference_previous.timestamp then
-      chart.segments[#chart.segments + 1] = { from = reference_previous, to = point, kind = point.kind, layer = point.layer }
+      chart.segments[#chart.segments + 1] = { from = reference_previous, to = point, kind = point.kind, layer = point.layer, dashed = true }
     end
     if point.layer == "auctionator_reference" then reference_previous = point end
   end
@@ -196,6 +197,13 @@ end
 
 function Panel.new(environment)
   return setmetatable({ environment = environment, craft_count = 1, expanded_source_kinds = {}, asset_expanded_owners = {} }, Panel)
+end
+
+function Panel:toggle_asset_chart_range()
+  local current = self.asset_chart_days
+  if current ~= 7 and current ~= 90 then current = Panel.asset_chart_days end
+  self.asset_chart_days = current == 7 and 90 or 7
+  return self.asset_chart_days
 end
 
 function Panel:asset_owner_expanded(character)
