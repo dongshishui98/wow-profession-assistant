@@ -3270,6 +3270,85 @@ test("entry builds the asset page model from live snapshots and saved market his
   assert_equal(2, #model.item_history[1].raw_points)
 end)
 
+test("keeps Auctionator reference history separate from primary asset history and valuation", function()
+  local model = AssetPageService.build_asset_page_model({
+    current_owner_id = "main",
+    snapshots = { status = "partial", characters = {
+      main = { owner_id = "main", bags = {
+        { item_id = 3819, quantity = 1, name = "主历史物品", class_name = "Trade Goods", tradable = true },
+      } },
+    } },
+    asset_market_history = { [3819] = {
+      { captured_at = 100, price = 50, source = "auctionator_full_scan" },
+    } },
+    auctionator_history = { [3819] = {
+      { timestamp = 90, price = 40, source = "auctionator_history_reference" },
+    } },
+  })
+
+  local item = model.characters[1].groups[1].items[1]
+  assert_equal(50, item.last_price)
+  assert_equal(1, #item.history.primary.hover_points)
+  assert_equal("auctionator_full_scan", item.history.primary.hover_points[1].source)
+  assert_equal(1, #item.history.auctionator_reference.hover_points)
+  assert_equal("auctionator_history_reference", item.history.auctionator_reference.hover_points[1].source)
+  assert_equal(1, #model.item_history[3819].hover_points)
+end)
+
+test("does not value assets from Auctionator reference history alone", function()
+  local model = AssetPageService.build_asset_page_model({
+    current_owner_id = "main",
+    snapshots = { status = "partial", characters = {
+      main = { owner_id = "main", bags = {
+        { item_id = 3820, quantity = 1, name = "仅参考历史物品", class_name = "Trade Goods", tradable = true },
+      } },
+    } },
+    auctionator_history = { [3820] = {
+      { timestamp = 90, price = 40, source = "auctionator_history_reference" },
+    } },
+  })
+
+  assert_equal("unvalued", model.characters[1].unvalued_items[1].pricing_state)
+  assert_equal(nil, model.characters[1].unvalued_items[1].last_price)
+end)
+
+test("entry supplies cached Auctionator reference history and refreshes the open asset page once", function()
+  local db = {}
+  local rendered = {}
+  local callbacks = {}
+  local entry = Entry.new({
+    db = db,
+    now = function() return 100 end,
+    panel = { render_asset = function(_, model) rendered[#rendered + 1] = model end },
+    print = function() end,
+  })
+  entry.adapter.read_account_asset_snapshots = function()
+    return { status = "partial", characters = {
+      main = { owner_id = "main", bags = {
+        { item_id = 3819, quantity = 1, name = "异步历史物品", class_name = "Trade Goods", tradable = true },
+      } },
+    } }
+  end
+  entry.adapter.read_auctionator_prices = function() return {} end
+  entry.adapter.get_current_owner = function() return { owner_id = "main" } end
+  entry.adapter.read_auctionator_history = function(_, item_id, callback)
+    callbacks[item_id] = callback
+  end
+
+  entry:set_panel_page("assets")
+  assert_equal(true, type(callbacks[3819]) == "function")
+  assert_equal(1, #rendered)
+  callbacks[3819]({ status = "ok", points = {
+    { timestamp = 90, price = 40, source = "auctionator_history_reference" },
+  } })
+
+  assert_equal(2, #rendered)
+  local refreshed_item = rendered[2].characters[1].unvalued_items[1]
+  assert_equal(1, #refreshed_item.history.auctionator_reference.hover_points)
+  assert_equal("auctionator_history_reference", refreshed_item.history.auctionator_reference.hover_points[1].source)
+  assert_equal(nil, db.asset_market_history)
+end)
+
 test("keeps account asset totals stable across owners without double-counting cached and saved bags", function()
   local current_owner_id = "Player-main"
   local names = {

@@ -59,6 +59,26 @@ local function copy_history(history)
   return result
 end
 
+local function copy_reference_history(history)
+  local result = { raw_points = {}, weekly_averages = {}, hover_points = {} }
+  for _, point in ipairs(history or {}) do
+    if type(point) == "table" and point.source == "auctionator_history_reference"
+      and finite_positive(point.price) and type(point.timestamp) == "number" and point.timestamp >= 0 then
+      local copy = {
+        timestamp = point.timestamp,
+        price = point.price,
+        kind = point.kind or "auctionator_reference",
+        source = point.source,
+      }
+      result.raw_points[#result.raw_points + 1] = copy
+      result.hover_points[#result.hover_points + 1] = copy
+    end
+  end
+  table.sort(result.raw_points, function(left, right) return left.timestamp < right.timestamp end)
+  table.sort(result.hover_points, function(left, right) return left.timestamp < right.timestamp end)
+  return result
+end
+
 local function current_profession_present(snapshots, owner_id)
   for key, snapshot in pairs(snapshots or {}) do
     if type(snapshot) == "table" and snapshot.profession_key
@@ -150,8 +170,12 @@ local function build_character(character, input, item_info, summary, histories)
     else
       row.pricing_state, row.last_updated = "unvalued", input.captured_at
     end
+    row.last_price = latest and latest.price or nil
     row.current_value = (row.unit_price and row.physical_quantity * row.unit_price or 0) + (row.auction_value or 0)
-    row.history = copy_history(histories[row.item_id])
+    row.history = {
+      primary = copy_history(histories[row.item_id]),
+      auctionator_reference = copy_reference_history((input.auctionator_history or {})[row.item_id]),
+    }
     row.source_distribution = summary.item_sources[row.item_id] or row.source_distribution
     if not row.unit_price and row.physical_quantity > 0 then
       local pending = {}
