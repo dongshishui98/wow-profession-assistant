@@ -520,6 +520,7 @@ end
 
 function Adapter:read_account_asset_snapshots()
   local environment = self.environment
+  local db = self:get_db() or {}
   local now = type(environment.now) == "function" and safe_call(environment, "now") or nil
   local owner = self:get_current_owner()
   local current_key = owner.owner_id or ((owner.owner_name or "未知角色") .. "-" .. (owner.realm or "未知服务器"))
@@ -530,6 +531,7 @@ function Adapter:read_account_asset_snapshots()
   }
 
   local function make_character(key, label, source)
+    if result.characters[key] then return result.characters[key] end
     local character = {
       owner_id = key, owner_label = label, bags = {}, bank = {}, mail = {}, auctions = {},
       source = source, last_updated = now,
@@ -537,6 +539,18 @@ function Adapter:read_account_asset_snapshots()
     }
     result.characters[key] = character
     return character
+  end
+
+  local links_by_syndicator_owner = {}
+  local has_syndicator_links = type(db.syndicator_owner_links) == "table"
+  for owner_id, link in pairs(db.syndicator_owner_links or {}) do
+    if type(owner_id) == "string" and owner_id:match("^Player%-")
+      and type(link) == "table" and type(link.syndicator_owner) == "string" and link.syndicator_owner ~= "" then
+      links_by_syndicator_owner[link.syndicator_owner] = {
+        owner_id = owner_id,
+        owner_label = link.owner_label,
+      }
+    end
   end
 
   local current = make_character(current_key, current_label, "wow_api")
@@ -609,7 +623,16 @@ function Adapter:read_account_asset_snapshots()
         local cached = type(name) == "string" and safe_call(api, "GetByCharacterFullName", name) or nil
         if type(cached) == "table" then
           local is_current = name == current_label or name == owner.owner_name or name == current_key
-          local character = is_current and current or make_character(name, name, "cached")
+          local link = links_by_syndicator_owner[name]
+          local character = nil
+          if is_current then
+            character = current
+          elseif link then
+            character = make_character(link.owner_id, link.owner_label or name, "cached")
+          elseif not has_syndicator_links then
+            character = make_character(name, name, "cached")
+          end
+          if character then
           local bags, bank_items, mail_items = {}, {}, {}
           local bags_valid = append_asset_container_items(environment, bags, cached.bags)
           local bank_valid = append_asset_container_items(environment, bank_items, cached.bank)
@@ -642,9 +665,45 @@ function Adapter:read_account_asset_snapshots()
             local mail_cash = cached.mail_cash_copper or cached.mailMoney or cached.mail_money
             if (not is_current or character.availability.mail_cash ~= "available") and valid_nonnegative_number(mail_cash) then character.mail_cash_copper, character.availability.mail_cash = mail_cash, "available" end
           end
+          end
         end
       end
     else result.sources.syndicator.availability = "incompatible" end
+  end
+
+  local function snapshot_items(snapshot)
+    local raw = {}
+    if type(snapshot) ~= "table" or type(snapshot.items) ~= "table" then return nil end
+    for _, item in pairs(snapshot.items) do
+      local normalized = asset_item_metadata(environment, item)
+      if not normalized then return nil end
+      raw[#raw + 1] = normalized
+    end
+    return sort_asset_items(environment, raw)
+  end
+
+  local function use_saved_source(character, source, snapshot)
+    local output_source = source == "character_bank" and "bank" or source
+    if output_source ~= "bags" and output_source ~= "bank" and output_source ~= "mail" then return end
+    if character.availability[output_source] == "available" then return end
+    local items = snapshot_items(snapshot)
+    if items then
+      character[output_source], character.availability[output_source] = items, "available"
+    end
+  end
+
+  for owner_id, entry in pairs(db.inventory_snapshots or {}) do
+    if type(owner_id) == "string" and owner_id:match("^Player%-") and type(entry) == "table" then
+      local label = entry.owner_label
+        or (entry.owner_name and entry.realm and (entry.owner_name .. "-" .. entry.realm))
+        or entry.owner_name or owner_id
+      local character = make_character(owner_id, label, "saved")
+      if entry.sources then
+        for source, snapshot in pairs(entry.sources) do use_saved_source(character, source, snapshot) end
+      elseif entry.source then
+        use_saved_source(character, entry.source, entry)
+      end
+    end
   end
 
   if type(environment.get_auction_listings) == "function" then

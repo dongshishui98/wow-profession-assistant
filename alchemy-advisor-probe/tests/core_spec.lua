@@ -2694,6 +2694,48 @@ test("normalizes current and cached characters into account asset snapshots", fu
   assert_equal(77, result.characters["小号-无限"].last_updated)
 end)
 
+test("merges live linked cache and saved account asset sources by GUID", function()
+  local result = Adapter.new({
+    db = {
+      syndicator_owner_links = {
+        ["Player-main"] = { owner_id = "Player-main", owner_label = "主号-无限", syndicator_owner = "主号-无限" },
+        ["Player-alt"] = { owner_id = "Player-alt", owner_label = "小号-无限", syndicator_owner = "小号-无限" },
+      },
+      inventory_snapshots = {
+        ["Player-main"] = {
+          owner_key = "Player-main", owner_id = "Player-main", owner_label = "主号-无限",
+          source = "bags", items = { [3819] = { item_id = 3819, quantity = 99 } },
+        },
+        ["Player-alt"] = {
+          owner_key = "Player-alt", owner_id = "Player-alt", owner_label = "小号-无限",
+          sources = { character_bank = { source = "character_bank", items = { [3372] = { item_id = 3372, quantity = 7 } } } },
+        },
+      },
+    },
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    backpack_container_ids = { 0 },
+    container = {
+      GetContainerNumSlots = function() return 1 end,
+      GetContainerItemInfo = function() return { itemID = 3819, stackCount = 2 } end,
+    },
+    syndicator = { API = {
+      GetAllCharacters = function() return { "小号-无限", "陌生人-无限" } end,
+      GetByCharacterFullName = function(name)
+        if name == "小号-无限" then return { bags = { { { itemID = 4625, itemCount = 3 } } } } end
+        return { bags = { { { itemID = 250946, itemCount = 99 } } } }
+      end,
+    } },
+  }):read_account_asset_snapshots()
+
+  local count = 0
+  for _ in pairs(result.characters) do count = count + 1 end
+  assert_equal(2, count)
+  assert_equal(2, result.characters["Player-main"].bags[1].quantity)
+  assert_equal(3, result.characters["Player-alt"].bags[1].quantity)
+  assert_equal(7, result.characters["Player-alt"].bank[1].quantity)
+  assert_equal(nil, result.characters["陌生人-无限"])
+end)
+
 test("asset snapshots degrade without Syndicator and never invent auctions", function()
   local result = Adapter.new({
     now = function() return 8 end,
