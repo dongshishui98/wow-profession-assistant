@@ -3717,4 +3717,55 @@ test("declares the asset chart as mouse-interactive for hover updates", function
   assert_equal(true, Panel.asset_chart_uses_mouse)
 end)
 
+test("labels asset chart ranges, points, and reference hover details", function()
+  local day = 24 * 60 * 60
+  local now = 100 * day
+  local label = Panel.asset_chart_label({ days = 7, start_at = now - 7 * day, end_at = now, max_price = 100, has_reference = true })
+  assert_equal(true, label:find("近7天", 1, true) ~= nil)
+  assert_equal(true, label:find("绿实线：完整扫描", 1, true) ~= nil)
+  assert_equal("首次记录", Panel.asset_chart_point_label({ layer = "primary", single = true }))
+  local original_timestamp = Panel.format_timestamp
+  Panel.format_timestamp = function() return "2026-12-10 00:00:00" end
+  local text = Panel.asset_chart_hover_text({ timestamp = now, price = 25, kind = "auctionator_reference", layer = "auctionator_reference", source = "Auctionator" })
+  Panel.format_timestamp = original_timestamp
+  assert_equal(true, text:find("Auctionator 历史参考", 1, true) ~= nil)
+  assert_equal(true, text:find("来源：Auctionator", 1, true) ~= nil)
+end)
+
+test("maps every y tick through the plot range and leaves long reference gaps disconnected", function()
+  local day = 24 * 60 * 60
+  local chart = Panel.asset_chart_geometry({
+    primary = { hover_points = { { timestamp = 20 * day, price = 100, kind = "scan" } } },
+    auctionator_reference = { hover_points = {
+      { timestamp = 10 * day, price = 20, kind = "auctionator_reference" },
+      { timestamp = 19 * day, price = 30, kind = "auctionator_reference" },
+    } },
+  }, 20 * day, 450, 180, 90)
+  for _, tick in ipairs(chart.y_ticks) do
+    assert_equal(true, tick.y >= 0 and tick.y <= 180)
+    assert_equal(math.floor((tick.price - chart.plot_min) / (chart.plot_max - chart.plot_min) * 180 + .5), math.floor((180 - tick.y) + .5))
+  end
+  assert_equal(0, #chart.segments)
+end)
+
+test("renders the complete selected history using its active range", function()
+  local captured = {}
+  local original = Panel.asset_chart_geometry
+  Panel.asset_chart_geometry = function(history, now, width, height, days)
+    captured.history, captured.days = history, days
+    return { points = {}, segments = {}, x_ticks = {}, y_ticks = {}, days = days, start_at = now - 7, end_at = now, max_price = 0 }
+  end
+  local label = { SetText = function(self, value) self.value = value end }
+  local hover = { SetText = function(self, value) self.value = value end }
+  local chart = { label = label, hover = hover, point_textures = {}, line_textures = {} }
+  local panel = Panel.new({})
+  panel.asset_chart_days = 90
+  local history = { primary = { hover_points = { { timestamp = 1, price = 2 } } }, auctionator_reference = { hover_points = { { timestamp = 1, price = 3 } } } }
+  panel:render_asset_chart(chart, history, 100)
+  Panel.asset_chart_geometry = original
+  assert_equal(history, captured.history)
+  assert_equal(90, captured.days)
+  assert_equal(true, label.value:find("近3月", 1, true) ~= nil)
+end)
+
 finish()

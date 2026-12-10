@@ -83,6 +83,7 @@ Panel.asset_chart_ranges = { 7, 90 }
 Panel.asset_chart_uses_mouse = true
 local ASSET_CHART_RAW_GAP = 2 * 24 * 60 * 60
 local ASSET_CHART_WEEKLY_GAP = 14 * 24 * 60 * 60
+local ASSET_CHART_REFERENCE_GAP = 7 * 24 * 60 * 60
 
 local function chart_layer_points(histories, layer)
   if type(histories) ~= "table" then return {} end
@@ -148,21 +149,31 @@ function Panel.asset_chart_geometry(histories, now, width, height, days)
     if left.layer ~= right.layer then return left.layer == "primary" end
     return left.kind < right.kind
   end)
+  for _, point in ipairs(chart.points) do
+    if point.layer == "auctionator_reference" then chart.has_reference = true; break end
+  end
   if #chart.points == 0 then return chart end
   local min_price = chart.points[1].price
   for _, point in ipairs(chart.points) do if point.price < min_price then min_price = point.price end end
   local padding = math.max(chart.max_price - min_price, chart.max_price) * .08
   local plot_min, plot_max = math.max(0, min_price - padding), chart.max_price + padding
   if plot_max <= plot_min then plot_max = plot_min + 1 end
+  chart.plot_min, chart.plot_max = plot_min, plot_max
   for _, point in ipairs(chart.points) do
     point.x = (point.timestamp - start_at) / (now - start_at) * width
     point.y = height - (point.price - plot_min) / (plot_max - plot_min) * height
   end
+  local primary_count = 0
+  for _, point in ipairs(chart.points) do if point.layer == "primary" then primary_count = primary_count + 1 end end
   chart.single_point = #chart.points == 1
+  chart.primary_single_point = primary_count == 1
+  if chart.primary_single_point then
+    for _, point in ipairs(chart.points) do if point.layer == "primary" then point.single = true; break end end
+  end
   chart.y_ticks = {
-    { price = 0, y = height },
-    { price = chart.max_price / 2, y = height - (chart.max_price / 2 - plot_min) / (plot_max - plot_min) * height },
-    { price = chart.max_price, y = height - (chart.max_price - plot_min) / (plot_max - plot_min) * height },
+    { price = plot_min, y = height },
+    { price = (plot_min + plot_max) / 2, y = height / 2 },
+    { price = plot_max, y = 0 },
   }
   local primary_previous, reference_previous = {}, nil
   for _, point in ipairs(chart.points) do
@@ -173,12 +184,35 @@ function Panel.asset_chart_geometry(histories, now, width, height, days)
         chart.segments[#chart.segments + 1] = { from = previous, to = point, kind = point.kind, layer = point.layer, dashed = false }
       end
       primary_previous[point.kind] = point
-    elseif reference_previous and point.timestamp > reference_previous.timestamp then
+    elseif reference_previous and point.timestamp > reference_previous.timestamp and point.timestamp - reference_previous.timestamp <= ASSET_CHART_REFERENCE_GAP then
       chart.segments[#chart.segments + 1] = { from = reference_previous, to = point, kind = point.kind, layer = point.layer, dashed = true }
     end
     if point.layer == "auctionator_reference" then reference_previous = point end
   end
   return chart
+end
+
+function Panel.asset_chart_label(chart)
+  chart = chart or {}
+  local range = chart.days == 90 and "近3月" or "近7天"
+  local reference = chart.has_reference and "灰虚线：Auctionator 历史参考" or "灰虚线：Auctionator 历史参考（无可用记录）"
+  return range .. "  价格曲线（绿实线：完整扫描；" .. reference .. "）"
+end
+
+function Panel.asset_chart_point_label(point)
+  if point and point.layer == "primary" and point.single then return "首次记录" end
+  return nil
+end
+
+function Panel.asset_chart_hover_text(point)
+  if not point then return "暂无本插件完整扫描记录" end
+  local timestamp = Panel.format_timestamp(point.timestamp)
+  local price = plain_money(point.price)
+  if point.layer == "auctionator_reference" then
+    return timestamp .. "  " .. price .. "  Auctionator 历史参考  来源：" .. (point.source or "Auctionator")
+  end
+  local kind = point.kind == "weekly_average" and "weekly 周均" or "raw 扫描"
+  return timestamp .. "  " .. price .. "  " .. kind .. "  完整扫描  来源：" .. (point.source or "本插件")
 end
 
 function Panel.asset_chart_hover(chart, cursor_x)
@@ -512,6 +546,13 @@ function Panel:ensure_asset_frames(frame)
     self:render_asset_hover(widget, x / (scale or 1) - (left or 0))
   end)
   right.detail, right.chart = detail, chart
+  local range = create("Button", nil, right, "UIPanelButtonTemplate")
+  range:SetSize(64, 18); range:SetPoint("TOPRIGHT", -14, -10)
+  range:SetScript("OnClick", function()
+    self:toggle_asset_chart_range()
+    self:render_asset(self.asset_model)
+  end)
+  right.chart_range = range
   frame.asset_right = right
   overview:Hide(); left:Hide(); right:Hide()
 end
@@ -530,37 +571,71 @@ end
 
 function Panel:render_asset_hover(chart, cursor_x)
   local point = Panel.asset_chart_hover(chart.geometry, (tonumber(cursor_x) or 0) - (chart.plot_left or 0))
-  if not point then chart.hover:SetText("暂无可显示的价格历史") return end
-  local kind = point.kind == "weekly_average" and "weekly 周均" or "raw 扫描"
-  chart.hover:SetText(Panel.format_timestamp(point.timestamp) .. "  " .. plain_money(point.price) .. "  " .. kind .. "  来源：" .. (point.source or "聚合历史"))
+  chart.hover:SetText(Panel.asset_chart_hover_text(point))
 end
 
 function Panel:render_asset_chart(chart, history, now)
-  local geometry = Panel.asset_chart_geometry(history and history.hover_points or {}, now, 432, 142)
-  chart.geometry, chart.plot_left = geometry, 8
-  chart.point_textures, chart.line_textures = chart.point_textures or {}, chart.line_textures or {}
+  local geometry = Panel.asset_chart_geometry(history or {}, now, 432, 112, self.asset_chart_days)
+  chart.geometry, chart.plot_left, chart.plot_top = geometry, 8, 28
+  chart.point_textures, chart.line_textures, chart.x_tick_labels, chart.y_tick_labels = chart.point_textures or {}, chart.line_textures or {}, chart.x_tick_labels or {}, chart.y_tick_labels or {}
   for _, texture in ipairs(chart.point_textures) do texture:Hide() end
   for _, texture in ipairs(chart.line_textures) do texture:Hide() end
+  for _, text in ipairs(chart.x_tick_labels) do text:Hide() end
+  for _, text in ipairs(chart.y_tick_labels) do text:Hide() end
   if #geometry.points == 0 then
-    chart.label:SetText("价格曲线：近3月无有效价格点")
-    chart.hover:SetText("无可用的 raw 扫描或 weekly 周均数据")
+    chart.label:SetText(Panel.asset_chart_label(geometry))
+    chart.hover:SetText("暂无本插件完整扫描记录")
     return
   end
-  chart.label:SetText("价格曲线：" .. Panel.format_timestamp(geometry.start_at):sub(1, 10) .. " 至 " .. Panel.format_timestamp(geometry.end_at):sub(1, 10) .. "（正价 0 - " .. plain_money(geometry.max_price) .. "；青 raw / 金 weekly）")
-  for index, segment in ipairs(geometry.segments) do
-    local texture = chart.line_textures[index]
+  local point_label
+  for _, point in ipairs(geometry.points) do
+    point_label = Panel.asset_chart_point_label(point)
+    if point_label then break end
+  end
+  chart.label:SetText(Panel.asset_chart_label(geometry) .. (point_label and "  " .. point_label or ""))
+  if type(chart.CreateFontString) == "function" then
+    for index, tick in ipairs(geometry.x_ticks) do
+      local text = chart.x_tick_labels[index] or chart:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      chart.x_tick_labels[index] = text
+      text:ClearAllPoints(); text:SetPoint("TOPLEFT", chart, "TOPLEFT", 8 + tick.x - 18, -144)
+      text:SetWidth(52); text:SetJustifyH("CENTER"); text:SetText(Panel.format_timestamp(tick.timestamp):sub(6, 10)); text:Show()
+    end
+    for index, tick in ipairs(geometry.y_ticks) do
+      local text = chart.y_tick_labels[index] or chart:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      chart.y_tick_labels[index] = text
+      text:ClearAllPoints(); text:SetPoint("LEFT", chart, "TOPLEFT", 8, -28 - tick.y)
+      text:SetWidth(76); text:SetJustifyH("LEFT"); text:SetText(plain_money(tick.price)); text:Show()
+    end
+  end
+  local line_index = 0
+  local function draw_line(from, to, segment)
+    line_index = line_index + 1
+    local texture = chart.line_textures[line_index]
     if not texture then
       texture = chart:CreateTexture(nil, "ARTWORK")
       texture:SetTexture("Interface\\Buttons\\WHITE8X8")
-      chart.line_textures[index] = texture
+      chart.line_textures[line_index] = texture
     end
-    local dx, dy = segment.to.x - segment.from.x, segment.to.y - segment.from.y
+    local dx, dy = to.x - from.x, to.y - from.y
     local length = math.sqrt(dx * dx + dy * dy)
     texture:ClearAllPoints(); texture:SetSize(length, 2)
-    texture:SetPoint("CENTER", chart, "TOPLEFT", 8 + (segment.from.x + segment.to.x) / 2, -20 - (segment.from.y + segment.to.y) / 2)
-    texture:SetVertexColor(segment.kind == "weekly_average" and 1 or .2, segment.kind == "weekly_average" and .72 or .9, segment.kind == "weekly_average" and .15 or 1, .8)
+    texture:SetPoint("CENTER", chart, "TOPLEFT", 8 + (from.x + to.x) / 2, -28 - (from.y + to.y) / 2)
+    if segment.layer == "auctionator_reference" then texture:SetVertexColor(.62, .62, .62, .8)
+    else texture:SetVertexColor(.25, .85, .35, .8) end
     if type(texture.SetRotation) == "function" and length > 0 then texture:SetRotation(math.atan(dy / dx)) end
     texture:Show()
+  end
+  for _, segment in ipairs(geometry.segments) do
+    if segment.dashed then
+      for part = 0, 5, 2 do
+        local first, last = part / 6, (part + 1) / 6
+        local from = { x = segment.from.x + (segment.to.x - segment.from.x) * first, y = segment.from.y + (segment.to.y - segment.from.y) * first }
+        local to = { x = segment.from.x + (segment.to.x - segment.from.x) * last, y = segment.from.y + (segment.to.y - segment.from.y) * last }
+        draw_line(from, to, segment)
+      end
+    else
+      draw_line(segment.from, segment.to, segment)
+    end
   end
   for index, point in ipairs(geometry.points) do
     local texture = chart.point_textures[index]
@@ -571,8 +646,9 @@ function Panel:render_asset_chart(chart, history, now)
     end
     local size = point.kind == "weekly_average" and 8 or 5
     texture:ClearAllPoints(); texture:SetSize(size, size)
-    texture:SetPoint("CENTER", chart, "TOPLEFT", 8 + point.x, -20 - point.y)
-    texture:SetVertexColor(point.kind == "weekly_average" and 1 or .2, point.kind == "weekly_average" and .72 or .9, point.kind == "weekly_average" and .15 or 1, 1)
+    texture:SetPoint("CENTER", chart, "TOPLEFT", 8 + point.x, -28 - point.y)
+    if point.layer == "auctionator_reference" then texture:SetVertexColor(.65, .65, .65, 1)
+    else texture:SetVertexColor(point.kind == "weekly_average" and 1 or .2, point.kind == "weekly_average" and .72 or .9, point.kind == "weekly_average" and .15 or 1, 1) end
     texture:Show()
   end
 end
@@ -582,6 +658,9 @@ function Panel:render_asset(model)
   local frame = self:ensure_frame()
   if not frame or not frame.asset_left then return end
   frame.asset_overview:Show(); frame.asset_left:Show(); frame.asset_right:Show()
+  if frame.asset_right.chart_range then
+    frame.asset_right.chart_range:SetText(self.asset_chart_days == 90 and "近3月" or "近7天")
+  end
   frame.filter:Hide(); frame.sort:Hide(); frame.investment:Hide(); frame.max_crafts:Hide(); frame.price_timestamp:Hide()
   for _, row in ipairs(frame.recipe_rows) do row:Hide() end
   frame.detail_container:Hide()
