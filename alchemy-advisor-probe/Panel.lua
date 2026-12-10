@@ -120,6 +120,28 @@ local function chart_x_ticks(start_at, now, width, days)
   return ticks
 end
 
+function Panel.asset_chart_layout(width, height, x_ticks)
+  width, height = tonumber(width) or 1, tonumber(height) or 1
+  local layout = {
+    chart_width = width, chart_height = height,
+    plot_left = 88, plot_top = 28, plot_right = 16, plot_bottom = 40,
+    x_labels = {}, y_labels = {},
+  }
+  layout.plot_width = math.max(1, width - layout.plot_left - layout.plot_right)
+  layout.plot_height = math.max(1, height - layout.plot_top - layout.plot_bottom)
+  for index, tick in ipairs(x_ticks or {}) do
+    local anchor = index == 1 and "TOPLEFT" or (index == #(x_ticks or {}) and "TOPRIGHT" or "TOP")
+    local x = layout.plot_left + (tick.x or 0)
+    local label_width = 52
+    local left = anchor == "TOPLEFT" and x or (anchor == "TOPRIGHT" and x - label_width or x - label_width / 2)
+    layout.x_labels[index] = { x = x, width = label_width, left = left, right = left + label_width, anchor = anchor }
+  end
+  for index = 1, 3 do
+    layout.y_labels[index] = { x = 8, width = 76, left = 8, right = 84 }
+  end
+  return layout
+end
+
 function Panel.asset_chart_geometry(histories, now, width, height, days)
   width, height = tonumber(width) or 1, tonumber(height) or 1
   days = tonumber(days) == 90 and 90 or 7
@@ -527,7 +549,7 @@ function Panel:ensure_asset_frames(frame)
   right:SetPoint("TOPLEFT", 628, -166); right:SetSize(478, 524)
   right:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
   local detail = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  detail:SetPoint("TOPLEFT", 14, -14); detail:SetWidth(448); detail:SetJustifyH("LEFT")
+  detail:SetPoint("TOPLEFT", 14, -14); detail:SetWidth(360); detail:SetJustifyH("LEFT")
   local chart = create("Frame", nil, right, "BackdropTemplate")
   chart:SetPoint("TOPLEFT", 14, -150); chart:SetSize(448, 180)
   chart:EnableMouse(Panel.asset_chart_uses_mouse)
@@ -571,12 +593,18 @@ end
 
 function Panel:render_asset_hover(chart, cursor_x)
   local point = Panel.asset_chart_hover(chart.geometry, (tonumber(cursor_x) or 0) - (chart.plot_left or 0))
+  local key = point and table.concat({ point.source or "", point.timestamp or "", point.price or "" }, "\31") or "empty"
+  if chart.hover_key == key then return end
+  chart.hover_key = key
   chart.hover:SetText(Panel.asset_chart_hover_text(point))
 end
 
 function Panel:render_asset_chart(chart, history, now)
-  local geometry = Panel.asset_chart_geometry(history or {}, now, 432, 112, self.asset_chart_days)
-  chart.geometry, chart.plot_left, chart.plot_top = geometry, 8, 28
+  local layout = Panel.asset_chart_layout(448, 180)
+  local geometry = Panel.asset_chart_geometry(history or {}, now, layout.plot_width, layout.plot_height, self.asset_chart_days)
+  layout = Panel.asset_chart_layout(448, 180, geometry.x_ticks)
+  chart.geometry, chart.layout, chart.plot_left, chart.plot_top = geometry, layout, layout.plot_left, layout.plot_top
+  chart.hover_key = nil
   chart.point_textures, chart.line_textures, chart.x_tick_labels, chart.y_tick_labels = chart.point_textures or {}, chart.line_textures or {}, chart.x_tick_labels or {}, chart.y_tick_labels or {}
   for _, texture in ipairs(chart.point_textures) do texture:Hide() end
   for _, texture in ipairs(chart.line_textures) do texture:Hide() end
@@ -596,14 +624,16 @@ function Panel:render_asset_chart(chart, history, now)
   if type(chart.CreateFontString) == "function" then
     for index, tick in ipairs(geometry.x_ticks) do
       local text = chart.x_tick_labels[index] or chart:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      local label = layout.x_labels[index]
       chart.x_tick_labels[index] = text
-      text:ClearAllPoints(); text:SetPoint("TOPLEFT", chart, "TOPLEFT", 8 + tick.x - 18, -144)
+      text:ClearAllPoints(); text:SetPoint(label.anchor, chart, "TOPLEFT", label.x, -144)
       text:SetWidth(52); text:SetJustifyH("CENTER"); text:SetText(Panel.format_timestamp(tick.timestamp):sub(6, 10)); text:Show()
     end
     for index, tick in ipairs(geometry.y_ticks) do
       local text = chart.y_tick_labels[index] or chart:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      local label = layout.y_labels[index]
       chart.y_tick_labels[index] = text
-      text:ClearAllPoints(); text:SetPoint("LEFT", chart, "TOPLEFT", 8, -28 - tick.y)
+      text:ClearAllPoints(); text:SetPoint("LEFT", chart, "TOPLEFT", label.x, -layout.plot_top - tick.y)
       text:SetWidth(76); text:SetJustifyH("LEFT"); text:SetText(plain_money(tick.price)); text:Show()
     end
   end
@@ -616,13 +646,14 @@ function Panel:render_asset_chart(chart, history, now)
       texture:SetTexture("Interface\\Buttons\\WHITE8X8")
       chart.line_textures[line_index] = texture
     end
+    if type(texture.SetRotation) ~= "function" then texture:Hide(); return end
     local dx, dy = to.x - from.x, to.y - from.y
     local length = math.sqrt(dx * dx + dy * dy)
     texture:ClearAllPoints(); texture:SetSize(length, 2)
-    texture:SetPoint("CENTER", chart, "TOPLEFT", 8 + (from.x + to.x) / 2, -28 - (from.y + to.y) / 2)
+    texture:SetPoint("CENTER", chart, "TOPLEFT", layout.plot_left + (from.x + to.x) / 2, -layout.plot_top - (from.y + to.y) / 2)
     if segment.layer == "auctionator_reference" then texture:SetVertexColor(.62, .62, .62, .8)
     else texture:SetVertexColor(.25, .85, .35, .8) end
-    if type(texture.SetRotation) == "function" and length > 0 then texture:SetRotation(math.atan(dy / dx)) end
+    if length > 0 then texture:SetRotation(math.atan(dy / dx)) end
     texture:Show()
   end
   for _, segment in ipairs(geometry.segments) do
@@ -646,7 +677,7 @@ function Panel:render_asset_chart(chart, history, now)
     end
     local size = point.kind == "weekly_average" and 8 or 5
     texture:ClearAllPoints(); texture:SetSize(size, size)
-    texture:SetPoint("CENTER", chart, "TOPLEFT", 8 + point.x, -28 - point.y)
+    texture:SetPoint("CENTER", chart, "TOPLEFT", layout.plot_left + point.x, -layout.plot_top - point.y)
     if point.layer == "auctionator_reference" then texture:SetVertexColor(.65, .65, .65, 1)
     else texture:SetVertexColor(point.kind == "weekly_average" and 1 or .2, point.kind == "weekly_average" and .72 or .9, point.kind == "weekly_average" and .15 or 1, 1) end
     texture:Show()

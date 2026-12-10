@@ -3768,4 +3768,64 @@ test("renders the complete selected history using its active range", function()
   assert_equal(true, label.value:find("近3月", 1, true) ~= nil)
 end)
 
+test("reserves the y-axis gutter and keeps all axis labels inside the chart", function()
+  local layout = Panel.asset_chart_layout(448, 180, {
+    { x = 0 }, { x = 172 }, { x = 344 },
+  })
+
+  assert_equal(88, layout.plot_left)
+  assert_equal(344, layout.plot_width)
+  for _, label in ipairs(layout.x_labels) do
+    assert_equal(true, label.left >= 0)
+    assert_equal(true, label.right <= layout.chart_width)
+  end
+  for _, label in ipairs(layout.y_labels) do
+    assert_equal(true, label.left >= 0)
+    assert_equal(true, label.right <= layout.chart_width)
+  end
+end)
+
+test("does not render an unrotated line when textures lack SetRotation", function()
+  local function texture()
+    return {
+      Hide = function(self) self.hidden = true end,
+      Show = function(self) self.hidden = false end,
+      SetTexture = function() end, ClearAllPoints = function() end, SetSize = function() end,
+      SetPoint = function() end, SetVertexColor = function() end,
+    }
+  end
+  local chart = {
+    label = { SetText = function() end }, hover = { SetText = function() end },
+    point_textures = {}, line_textures = {}, x_tick_labels = {}, y_tick_labels = {},
+    CreateTexture = function() return texture() end,
+  }
+  local panel = Panel.new({})
+  panel:render_asset_chart(chart, {
+    { timestamp = 1, price = 10, kind = "scan" },
+    { timestamp = 2, price = 20, kind = "scan" },
+  }, 2)
+
+  assert_equal(true, chart.line_textures[1].hidden)
+  assert_equal(false, chart.point_textures[1].hidden)
+  assert_equal(false, chart.point_textures[2].hidden)
+end)
+
+test("does not repeat hover text writes for the same point", function()
+  local writes = 0
+  local chart = {
+    plot_left = 0,
+    geometry = { points = { { x = 0, timestamp = 1, price = 20, source = "scan", layer = "primary", kind = "scan" } } },
+    hover = { SetText = function() writes = writes + 1 end },
+  }
+  local panel = Panel.new({})
+  local original_timestamp = Panel.format_timestamp
+  Panel.format_timestamp = function() return "2026-12-10 00:00:00" end
+
+  panel:render_asset_hover(chart, 0)
+  panel:render_asset_hover(chart, 0)
+  Panel.format_timestamp = original_timestamp
+
+  assert_equal(1, writes)
+end)
+
 finish()

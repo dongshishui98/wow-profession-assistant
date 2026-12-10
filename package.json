@@ -7,7 +7,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "fengari alchemy-advisor/tests/core_spec.lua"
+    "test": "npx fengari alchemy-advisor/tests/core_spec.lua && npx fengari alchemy-advisor-probe/tests/core_spec.lua"
   },
   "keywords": [],
   "author": "",
