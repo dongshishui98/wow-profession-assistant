@@ -3136,8 +3136,11 @@ test("keeps account asset totals stable across owners without double-counting ca
       money = 20, mailMoney = 5,
     },
   }
-  local prices = { [100] = 5, [101] = 7, [102] = 11, [201] = 13, [202] = 17, [203] = 19 }
+  local prices = { [100] = 5, [101] = 7, [102] = 11, [201] = 13, [202] = 17 }
   local db = {
+    asset_market_history = {
+      [203] = { { kind = "scan", captured_at = 1, price = 19 } },
+    },
     syndicator_owner_links = {
       ["Player-main"] = { owner_id = "Player-main", owner_label = "主号-无限", syndicator_owner = "主号-无限" },
       ["Player-alt"] = { owner_id = "Player-alt", owner_label = "小号-无限", syndicator_owner = "小号-无限" },
@@ -3209,6 +3212,11 @@ test("keeps account asset totals stable across owners without double-counting ca
 
   assert_equal(211, model_on_main.topbar.total_asset_value)
   assert_equal(model_on_main.topbar.total_asset_value, model_on_alt.topbar.total_asset_value)
+  assert_equal(38, model_on_main.topbar.cash)
+  assert_equal(62, model_on_main.topbar.bags_value)
+  assert_equal(41, model_on_main.topbar.bank_value)
+  assert_equal(30, model_on_main.topbar.mail_value)
+  assert_equal(40, model_on_main.topbar.auction_value)
   assert_equal("Player-main", model_on_main.characters[1].owner_id)
   assert_equal("Player-alt", model_on_alt.characters[1].owner_id)
   local alt_on_main = character_with_id(model_on_main, "Player-alt")
