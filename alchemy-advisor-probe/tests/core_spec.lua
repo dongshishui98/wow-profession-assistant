@@ -3828,4 +3828,12 @@ test("does not repeat hover text writes for the same point", function()
   assert_equal(1, writes)
 end)
 
+test("keeps the lowest y-axis tick at least two pixels above date labels", function()
+  local layout = Panel.asset_chart_layout(448, 180, { { x = 0 }, { x = 344 } })
+  local lowest_y_tick_bottom = layout.plot_top + layout.plot_height + 6
+  local x_axis_label_top = layout.chart_height - 36
+
+  assert_equal(true, lowest_y_tick_bottom + 2 <= x_axis_label_top)
+end)
+
 finish()

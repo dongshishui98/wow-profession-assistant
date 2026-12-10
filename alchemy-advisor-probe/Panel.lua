@@ -124,7 +124,7 @@ function Panel.asset_chart_layout(width, height, x_ticks)
   width, height = tonumber(width) or 1, tonumber(height) or 1
   local layout = {
     chart_width = width, chart_height = height,
-    plot_left = 88, plot_top = 28, plot_right = 16, plot_bottom = 40,
+    plot_left = 88, plot_top = 28, plot_right = 16, plot_bottom = 48,
     x_labels = {}, y_labels = {},
   }
   layout.plot_width = math.max(1, width - layout.plot_left - layout.plot_right)
