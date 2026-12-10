@@ -3116,6 +3116,109 @@ test("entry builds the asset page model from live snapshots and saved market his
   assert_equal(2, #model.item_history[1].raw_points)
 end)
 
+test("keeps account asset totals stable across owners without double-counting cached and saved bags", function()
+  local current_owner_id = "Player-main"
+  local names = {
+    ["Player-main"] = "主号-无限",
+    ["Player-alt"] = "小号-无限",
+  }
+  local cache = {
+    ["主号-无限"] = {
+      bags = { { { itemID = 100, itemCount = 2 } } },
+      bank = { { { itemID = 101, itemCount = 1 } } },
+      mail = { { { itemID = 102, itemCount = 1 } } },
+      money = 10, mailMoney = 3,
+    },
+    ["小号-无限"] = {
+      bags = { { { itemID = 201, itemCount = 4 } } },
+      bank = { { { itemID = 202, itemCount = 2 } } },
+      mail = { { { itemID = 203, itemCount = 1 } } },
+      money = 20, mailMoney = 5,
+    },
+  }
+  local prices = { [100] = 5, [101] = 7, [102] = 11, [201] = 13, [202] = 17, [203] = 19 }
+  local db = {
+    syndicator_owner_links = {
+      ["Player-main"] = { owner_id = "Player-main", owner_label = "主号-无限", syndicator_owner = "主号-无限" },
+      ["Player-alt"] = { owner_id = "Player-alt", owner_label = "小号-无限", syndicator_owner = "小号-无限" },
+    },
+    inventory_snapshots = {
+      ["Player-alt"] = {
+        owner_id = "Player-alt", owner_label = "小号-无限", source = "bags",
+        items = { [201] = { item_id = 201, quantity = 99 } },
+      },
+    },
+  }
+  local function item_for(owner_id)
+    return owner_id == "Player-main" and { itemID = 100, itemCount = 2 } or { itemID = 201, itemCount = 4 }
+  end
+  local entry = Entry.new({
+    db = db,
+    get_player_identity = function()
+      local owner_id = current_owner_id
+      return { guid = owner_id, full_name = names[owner_id]:match("^(.-)%-"), realm = "无限" }
+    end,
+    backpack_container_ids = { 0 },
+    container = {
+      GetContainerNumSlots = function() return 1 end,
+      GetContainerItemInfo = function() return item_for(current_owner_id) end,
+    },
+    get_money = function() return current_owner_id == "Player-main" and 10 or 20 end,
+    get_mail_assets = function()
+      local cached = cache[names[current_owner_id]]
+      return { items = cached.mail, cash_copper = cached.mailMoney }
+    end,
+    get_auction_listings = function()
+      return { { itemID = 999, itemCount = 2, buyout_total = 40 } }
+    end,
+    get_item_info = function(item_id)
+      return { name = "物品" .. item_id, item_class = "Trade Goods", item_subclass = "Herb" }
+    end,
+    syndicator = { API = {
+      GetAllCharacters = function() return { "主号-无限", "小号-无限" } end,
+      GetByCharacterFullName = function(name) return cache[name] end,
+    } },
+    auctionator = { API = { v1 = {
+      GetAuctionPriceByItemID = function(_, item_id) return prices[item_id] end,
+      GetAuctionAgeByItemID = function() return 0 end,
+      IsAuctionDataExactByItemID = function() return true end,
+    } } },
+    print = function() end,
+  })
+
+  current_owner_id = "Player-main"
+  local model_on_main = entry:build_asset_page_model()
+  current_owner_id = "Player-alt"
+  local model_on_alt = entry:build_asset_page_model()
+
+  local function character_with_id(model, owner_id)
+    local matches = {}
+    for _, character in ipairs(model.characters) do
+      if character.owner_id == owner_id then matches[#matches + 1] = character end
+    end
+    assert_equal(1, #matches)
+    return matches[1]
+  end
+  local function item_with_id(character, item_id)
+    for _, group in ipairs(character.groups) do
+      for _, item in ipairs(group.items) do
+        if item.item_id == item_id then return item end
+      end
+    end
+  end
+
+  assert_equal(211, model_on_main.topbar.total_asset_value)
+  assert_equal(model_on_main.topbar.total_asset_value, model_on_alt.topbar.total_asset_value)
+  assert_equal("Player-main", model_on_main.characters[1].owner_id)
+  assert_equal("Player-alt", model_on_alt.characters[1].owner_id)
+  local alt_on_main = character_with_id(model_on_main, "Player-alt")
+  character_with_id(model_on_main, "Player-main")
+  character_with_id(model_on_alt, "Player-main")
+  character_with_id(model_on_alt, "Player-alt")
+  assert_equal(4, item_with_id(alt_on_main, 201).physical_quantity)
+  assert_equal(52, item_with_id(alt_on_main, 201).current_value)
+end)
+
 test("entry prices every tradable asset item for page and completed full-scan history", function()
   local entry = Entry.new({ db = {}, now = function() return 10 end, print = function() end })
   local requested = {}
