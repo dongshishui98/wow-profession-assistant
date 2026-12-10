@@ -335,6 +335,69 @@ function Adapter:read_auctionator_prices(item_ids)
   return results
 end
 
+function Adapter:read_auctionator_history(item_id, callback)
+  local completed = false
+  local function finish(result)
+    if completed then return end
+    completed = true
+    if type(callback) == "function" then callback(result) end
+  end
+
+  local auctionator = self.environment.auctionator
+  local utilities = auctionator and auctionator.Utilities
+  local database = auctionator and auctionator.Database
+  local get_item_link = self.environment.get_item_link
+  if type(utilities) ~= "table" or type(utilities.DBKeyFromLink) ~= "function"
+    or type(database) ~= "table" or type(database.GetPriceHistory) ~= "function"
+    or type(get_item_link) ~= "function" then
+    finish({ status = "unavailable", points = {} })
+    return
+  end
+
+  local link_ok, item_link = pcall(get_item_link, item_id)
+  if not link_ok then
+    finish({ status = "incompatible", points = {} })
+    return
+  end
+  if type(item_link) ~= "string" or item_link == "" then
+    finish({ status = "unavailable", points = {} })
+    return
+  end
+
+  local function read_history(db_keys)
+    if type(db_keys) ~= "table" then error("invalid Auctionator database keys") end
+    local points_by_day = {}
+    for _, db_key in ipairs(db_keys) do
+      local history_ok, history = pcall(database.GetPriceHistory, database, db_key)
+      if not history_ok or type(history) ~= "table" then error("invalid Auctionator price history") end
+      for _, row in ipairs(history) do
+        local raw_day = row and row.rawDay
+        local price = row and row.minSeen
+        if type(price) ~= "number" or price <= 0 then price = row and row.maxSeen end
+        if type(raw_day) == "number" and raw_day >= 0 and type(price) == "number" and price > 0
+          and points_by_day[raw_day] == nil then
+          points_by_day[raw_day] = {
+            timestamp = raw_day * 24 * 60 * 60,
+            price = price,
+            kind = "auctionator_reference",
+            source = "auctionator_history_reference",
+          }
+        end
+      end
+    end
+    local points = {}
+    for _, point in pairs(points_by_day) do points[#points + 1] = point end
+    table.sort(points, function(left, right) return left.timestamp < right.timestamp end)
+    return { status = "ok", points = points }
+  end
+
+  local keys_ok = pcall(utilities.DBKeyFromLink, item_link, function(db_keys)
+    local history_ok, result = pcall(read_history, db_keys)
+    finish(history_ok and result or { status = "incompatible", points = {} })
+  end)
+  if not keys_ok then finish({ status = "incompatible", points = {} }) end
+end
+
 function Adapter:open_temporary_shopping_list(materials, product_name)
   if type(self.environment.is_auction_house_open) ~= "function"
     or self.environment.is_auction_house_open() ~= true then

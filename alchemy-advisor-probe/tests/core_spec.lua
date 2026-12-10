@@ -965,6 +965,55 @@ test("reports unavailable when the Auctionator price API is absent", function()
   assert_equal("unavailable", results[250946].status)
 end)
 
+test("normalizes Auctionator price history through its read-only internal APIs", function()
+  local result
+  local callback_count = 0
+  local adapter = Adapter.new({
+    get_item_link = function(item_id) return item_id == 3819 and "item:3819" end,
+    auctionator = {
+      Utilities = {
+        DBKeyFromLink = function(link, callback)
+          assert_equal("item:3819", link)
+          callback({ "item:3819" })
+          callback({ "item:3819" })
+        end,
+      },
+      Database = {
+        GetPriceHistory = function(_, db_key)
+          assert_equal("item:3819", db_key)
+          return {
+            { rawDay = 20001, minSeen = 0, maxSeen = 456, available = 8 },
+            { rawDay = 20000, minSeen = 123, maxSeen = 999, available = 8 },
+          }
+        end,
+      },
+    },
+  })
+
+  adapter:read_auctionator_history(3819, function(value)
+    callback_count = callback_count + 1
+    result = value
+  end)
+
+  assert_equal(1, callback_count)
+  assert_equal("ok", result.status)
+  assert_equal(2, #result.points)
+  assert_equal(20000 * 24 * 60 * 60, result.points[1].timestamp)
+  assert_equal(123, result.points[1].price)
+  assert_equal("auctionator_reference", result.points[1].kind)
+  assert_equal("auctionator_history_reference", result.points[1].source)
+  assert_equal(456, result.points[2].price)
+end)
+
+test("reports unavailable when Auctionator price history entry points are absent", function()
+  local result
+
+  Adapter.new({}):read_auctionator_history(3819, function(value) result = value end)
+
+  assert_equal("unavailable", result.status)
+  assert_equal(0, #result.points)
+end)
+
 test("reports an incompatible result when one public API call fails", function()
   local adapter = Adapter.new({
     auctionator = {
