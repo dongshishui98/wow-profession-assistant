@@ -3628,7 +3628,7 @@ test("builds a ninety-day asset chart with separated raw and weekly points and g
     { timestamp = 25 * day, price = 50, kind = "scan", source = "auctionator_full_scan" },
     { timestamp = 101 * day, price = 60, kind = "scan", source = "future" },
     { timestamp = 15 * day, price = 0, kind = "scan" },
-  }, 100 * day, 450, 180)
+  }, 100 * day, 450, 180, 90)
 
   assert_equal(5, #chart.points)
   assert_equal("weekly_average", chart.points[1].kind)
@@ -3640,6 +3640,34 @@ test("builds a ninety-day asset chart with separated raw and weekly points and g
   assert_equal("scan", chart.segments[2].kind)
   assert_equal(21 * day, chart.segments[2].to.timestamp)
   assert_equal("auctionator_full_scan", Panel.asset_chart_hover(chart, chart.points[3].x).source)
+end)
+
+test("builds an internal-padded seven-day chart from primary and reference layers", function()
+  local day = 24 * 60 * 60
+  local now = 20 * day
+  local chart = Panel.asset_chart_geometry({
+    primary = { hover_points = { { timestamp = now, price = 100, kind = "scan", source = "primary_scan" } } },
+    auctionator_reference = { hover_points = { { timestamp = now - day, price = 50, kind = "reference", source = "auctionator_reference" } } },
+  }, now, 450, 180, 7)
+
+  assert_equal(now - 7 * day, chart.start_at)
+  assert_equal(2, #chart.points)
+  assert_equal("primary", chart.points[2].layer)
+  assert_equal(true, chart.points[2].y > 0 and chart.points[2].y < 180)
+  assert_equal(3, #chart.x_ticks)
+  assert_equal("primary_scan", Panel.asset_chart_hover(chart, chart.points[2].x).source)
+end)
+
+test("builds ninety-day axes and marks a single primary point", function()
+  local day = 24 * 60 * 60
+  local now = 100 * day
+  local chart = Panel.asset_chart_geometry({
+    primary = { hover_points = { { timestamp = now, price = 100, kind = "scan", source = "primary_scan" } } },
+  }, now, 450, 180, 90)
+
+  assert_equal(now - 90 * day, chart.start_at)
+  assert_equal(true, #chart.x_ticks >= 2)
+  assert_equal(true, chart.single_point)
 end)
 
 test("reports an explicit empty asset chart instead of inventing a zero-value plot", function()

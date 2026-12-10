@@ -78,46 +78,104 @@ function Panel.asset_hover_point(points, cursor_x, width)
   return closest
 end
 
-Panel.asset_chart_days = 90
+Panel.asset_chart_days = 7
 Panel.asset_chart_uses_mouse = true
 local ASSET_CHART_RAW_GAP = 2 * 24 * 60 * 60
 local ASSET_CHART_WEEKLY_GAP = 14 * 24 * 60 * 60
 
-function Panel.asset_chart_geometry(points, now, width, height)
+local function chart_layer_points(histories, layer)
+  if type(histories) ~= "table" then return {} end
+  local history = histories[layer]
+  if type(history) == "table" then return history.hover_points or history end
+  if layer == "primary" then return histories.hover_points or histories end
+  return {}
+end
+
+local function chart_each_point(histories, callback)
+  local primary = chart_layer_points(histories, "primary")
+  for _, point in ipairs(primary) do callback(point, "primary") end
+  local reference = chart_layer_points(histories, "auctionator_reference")
+  for _, point in ipairs(reference) do callback(point, "auctionator_reference") end
+end
+
+local function chart_x_ticks(start_at, now, width, days)
+  local timestamps = {}
+  if days == 7 then
+    timestamps = { start_at, start_at + (now - start_at) / 2, now }
+  else
+    local day = 24 * 60 * 60
+    local timestamp = start_at
+    while timestamp < now do
+      timestamps[#timestamps + 1] = timestamp
+      timestamp = timestamp + 30 * day
+    end
+    if timestamps[#timestamps] ~= now then timestamps[#timestamps + 1] = now end
+  end
+  local ticks = {}
+  for _, timestamp in ipairs(timestamps) do
+    ticks[#ticks + 1] = { timestamp = timestamp, x = (timestamp - start_at) / (now - start_at) * width }
+  end
+  return ticks
+end
+
+function Panel.asset_chart_geometry(histories, now, width, height, days)
   width, height = tonumber(width) or 1, tonumber(height) or 1
+  days = tonumber(days) == 90 and 90 or 7
   now = tonumber(now)
   if not now then
-    for _, point in ipairs(points or {}) do
+    chart_each_point(histories, function(point)
       if type(point.timestamp) == "number" and (not now or point.timestamp > now) then now = point.timestamp end
-    end
+    end)
   end
   now = now or 0
-  local start_at = now - Panel.asset_chart_days * 24 * 60 * 60
-  local chart = { start_at = start_at, end_at = now, max_price = 0, points = {}, segments = {} }
-  for _, point in ipairs(points or {}) do
+  local start_at = now - days * 24 * 60 * 60
+  local chart = {
+    start_at = start_at, end_at = now, days = days, max_price = 0,
+    points = {}, segments = {}, x_ticks = chart_x_ticks(start_at, now, width, days), y_ticks = {},
+  }
+  chart_each_point(histories, function(point, layer)
     if type(point) == "table" and type(point.timestamp) == "number" and type(point.price) == "number"
       and point.price > 0 and point.price < math.huge and point.timestamp >= start_at and point.timestamp <= now then
-      chart.points[#chart.points + 1] = { timestamp = point.timestamp, price = point.price, kind = point.kind or "scan", source = point.source }
+      chart.points[#chart.points + 1] = {
+        layer = layer, timestamp = point.timestamp, price = point.price, kind = point.kind or "scan", source = point.source,
+      }
       if point.price > chart.max_price then chart.max_price = point.price end
     end
-  end
+  end)
   table.sort(chart.points, function(left, right)
     if left.timestamp ~= right.timestamp then return left.timestamp < right.timestamp end
+    if left.layer ~= right.layer then return left.layer == "primary" end
     return left.kind < right.kind
   end)
   if #chart.points == 0 then return chart end
+  local min_price = chart.points[1].price
+  for _, point in ipairs(chart.points) do if point.price < min_price then min_price = point.price end end
+  local padding = math.max(chart.max_price - min_price, chart.max_price) * .08
+  local plot_min, plot_max = math.max(0, min_price - padding), chart.max_price + padding
+  if plot_max <= plot_min then plot_max = plot_min + 1 end
   for _, point in ipairs(chart.points) do
     point.x = (point.timestamp - start_at) / (now - start_at) * width
-    point.y = height - point.price / chart.max_price * height
+    point.y = height - (point.price - plot_min) / (plot_max - plot_min) * height
   end
-  local previous
+  chart.single_point = #chart.points == 1
+  chart.y_ticks = {
+    { price = 0, y = height },
+    { price = chart.max_price / 2, y = height - (chart.max_price / 2 - plot_min) / (plot_max - plot_min) * height },
+    { price = chart.max_price, y = height - (chart.max_price - plot_min) / (plot_max - plot_min) * height },
+  }
+  local primary_previous, reference_previous = {}, nil
   for _, point in ipairs(chart.points) do
-    local max_gap = point.kind == "weekly_average" and ASSET_CHART_WEEKLY_GAP or ASSET_CHART_RAW_GAP
-    if previous and previous.kind == point.kind and point.timestamp > previous.timestamp
-      and point.timestamp - previous.timestamp <= max_gap then
-      chart.segments[#chart.segments + 1] = { from = previous, to = point, kind = point.kind }
+    if point.layer == "primary" then
+      local previous = primary_previous[point.kind]
+      local max_gap = point.kind == "weekly_average" and ASSET_CHART_WEEKLY_GAP or ASSET_CHART_RAW_GAP
+      if previous and point.timestamp > previous.timestamp and point.timestamp - previous.timestamp <= max_gap then
+        chart.segments[#chart.segments + 1] = { from = previous, to = point, kind = point.kind, layer = point.layer }
+      end
+      primary_previous[point.kind] = point
+    elseif reference_previous and point.timestamp > reference_previous.timestamp then
+      chart.segments[#chart.segments + 1] = { from = reference_previous, to = point, kind = point.kind, layer = point.layer }
     end
-    previous = point
+    if point.layer == "auctionator_reference" then reference_previous = point end
   end
   return chart
 end
