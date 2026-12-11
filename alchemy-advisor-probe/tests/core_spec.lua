@@ -3632,6 +3632,45 @@ test("keeps the asset tab separate from profession selection and switches entry 
   assert_equal("invalid_page", entry:set_panel_page("other").status)
 end)
 
+test("isolates the recipe container while rendering the asset view", function()
+  local function widget()
+    local value = {}
+    function value:Show() self.shown = true end
+    function value:Hide() self.shown = false end
+    function value:SetText(text) self.text = text end
+    function value:SetEnabled(enabled) self.enabled = enabled end
+    function value:SetHeight(height) self.height = height end
+    function value:SetVerticalScrollRange(range) self.range = range end
+    function value:GetVerticalScroll() return self.scroll or 0 end
+    function value:SetVerticalScroll(scroll) self.scroll = scroll end
+    function value:LockHighlight() self.locked = true end
+    function value:UnlockHighlight() self.locked = false end
+    return value
+  end
+  local overview = widget()
+  overview.metrics, overview.status = {}, widget()
+  for index = 1, 6 do overview.metrics[index] = { label = widget(), value = widget() } end
+  local chart = { label = widget(), legend = widget(), hover = widget() }
+  local asset_left = widget()
+  asset_left.headers, asset_left.columns, asset_left.rows, asset_left.scroll, asset_left.scroll_child = {}, {}, {}, widget(), widget()
+  local asset_right = widget()
+  asset_right.chart_range, asset_right.detail, asset_right.chart = widget(), widget(), chart
+  local frame = {
+    asset_overview = overview,
+    asset_left = asset_left,
+    asset_right = asset_right,
+    recipe_container = widget(), filter = widget(), sort = widget(), investment = widget(), max_crafts = widget(), price_timestamp = widget(),
+    recipe_rows = {}, detail_container = widget(), tabs = {}, asset_tab = widget(), columns = widget(), material_scroll = widget(), search = widget(), detail = widget(),
+  }
+  local panel = Panel.new({})
+  panel.ensure_frame = function() return frame end
+
+  panel:render_asset({ topbar = {}, characters = {} })
+  assert_equal(false, frame.recipe_container.shown)
+  panel:render({ filter = "all", recipes = {}, professions = {} })
+  assert_equal(true, frame.recipe_container.shown)
+end)
+
 test("tracks asset owner collapse and calculates nearest chart hover point", function()
   local panel = Panel.new({})
   local character = { owner_id = "alt", expanded = false }
@@ -3670,6 +3709,26 @@ test("sorts one asset category by the selected column and maps top movers to mar
   })
   assert_equal("▲1", markers[2].text)
   assert_equal("▼2", markers[1].text)
+end)
+
+test("sorts asset rows by trend after selecting the trend header", function()
+  local panel = Panel.new({})
+  panel.asset_model = { movers = {
+    gainers = { { item_id = 2, rank = 1 } },
+    losers = { { item_id = 1, rank = 1 } },
+  } }
+  local items = {
+    { item_id = 1, name = "下跌", current_value = 30 },
+    { item_id = 2, name = "上涨", current_value = 20 },
+    { item_id = 3, name = "持平", current_value = 10 },
+  }
+
+  panel:toggle_asset_sort("trend")
+  local sorted = panel:sorted_asset_items(items)
+
+  assert_equal(2, sorted[1].item_id)
+  assert_equal(3, sorted[2].item_id)
+  assert_equal(1, sorted[3].item_id)
 end)
 
 test("sorts asset values descending and reverses names after a second selection", function()

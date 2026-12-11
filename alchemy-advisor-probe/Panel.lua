@@ -321,7 +321,7 @@ function Panel:toggle_asset_owner(owner_id)
 end
 
 local ASSET_DEFAULT_OPEN_GROUPS = { materials = true, products = true, consumables = true }
-local ASSET_SORT_COLUMNS = { name = true, quantity = true, price = true, value = true, auctions = true }
+local ASSET_SORT_COLUMNS = { name = true, quantity = true, price = true, value = true, auctions = true, trend = true }
 
 local function finite_asset_number(value)
   value = tonumber(value)
@@ -366,6 +366,10 @@ function Panel:sorted_asset_items(items)
   local descending = self.asset_sort_descending == true
   local function value_for(item)
     if column == "name" then return string.lower(tostring(item.name or "")) end
+    if column == "trend" then
+      local marker = self:asset_trend_markers(self.asset_model and self.asset_model.movers)[item.item_id]
+      return marker and marker.sort_value or 0
+    end
     if column == "price" then return finite_asset_number(item.unit_price) or 0 end
     if column == "auctions" then return finite_asset_number(item.auction_quantity) or 0 end
     if column == "quantity" then return finite_asset_number(item.quantity) or 0 end
@@ -386,18 +390,18 @@ end
 function Panel:asset_trend_markers(movers)
   local markers = {}
   movers = movers or {}
-  local function add(rows, text, color, skip_existing)
+  local function add(rows, text, color, skip_existing, direction)
     for index, mover in ipairs(rows or {}) do
       if index > 5 then break end
       local item_id = type(mover) == "table" and finite_asset_number(mover.item_id) or nil
       if item_id and (not skip_existing or markers[item_id] == nil) then
         local rank = finite_asset_number(mover.rank) or index
-        markers[item_id] = { text = text .. tostring(rank), color = color }
+        markers[item_id] = { text = text .. tostring(rank), color = color, sort_value = direction * (100 - rank) }
       end
     end
   end
-  add(movers.gainers, "▲", "|cff33ff66")
-  add(movers.losers, "▼", "|cffff5555", true)
+  add(movers.gainers, "▲", "|cff33ff66", false, 1)
+  add(movers.losers, "▼", "|cffff5555", true, -1)
   return markers
 end
 
@@ -512,6 +516,7 @@ function Panel:ensure_frame()
   local left = create("Frame", nil, frame, "BackdropTemplate")
   left:SetPoint("TOPLEFT", 14, -82); left:SetSize(490, Panel.layout.column_height)
   left:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+  frame.recipe_container = left
   local listTitle = left:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   listTitle:SetPoint("TOPLEFT", 12, -12); listTitle:SetText("配方")
   local columns = left:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -866,6 +871,7 @@ function Panel:render_asset(model)
   local frame = self:ensure_frame()
   if not frame or not frame.asset_left then return end
   frame.asset_overview:Show(); frame.asset_left:Show(); frame.asset_right:Show()
+  if frame.recipe_container then frame.recipe_container:Hide() end
   if frame.asset_right.chart_range then
     frame.asset_right.chart_range:SetText(self.asset_chart_days == 90 and "近3月" or "近7天")
   end
@@ -1134,6 +1140,7 @@ function Panel:render(model)
   local frame = self:ensure_frame()
   if not frame or not model then return end
   if frame.asset_overview then frame.asset_overview:Hide(); frame.asset_left:Hide(); frame.asset_right:Hide() end
+  if frame.recipe_container then frame.recipe_container:Show() end
   frame.detail_container:Show(); frame.filter:Show(); frame.sort:Show(); frame.investment:Show(); frame.max_crafts:Show(); frame.price_timestamp:Show()
   if frame.asset_tab then frame.asset_tab:UnlockHighlight() end
   frame.filter:SetText(model.filter == "all" and "全部配方 ▼" or "仅已学 ▼")
