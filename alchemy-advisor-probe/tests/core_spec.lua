@@ -3671,6 +3671,66 @@ test("isolates the recipe container while rendering the asset view", function()
   assert_equal(true, frame.recipe_container.shown)
 end)
 
+test("does not append unvalued assets into the rendered model on repeat", function()
+  local widget
+  widget = function()
+    local value = {}
+    function value:Show() self.shown = true end
+    function value:Hide() self.shown = false end
+    function value:SetText(text) self.text = text end
+    function value:SetSize() end
+    function value:SetBackdrop() end
+    function value:SetPoint() end
+    function value:SetWidth() end
+    function value:SetJustifyH() end
+    function value:SetScript() end
+    function value:ClearAllPoints() end
+    function value:SetAlpha() end
+    function value:SetBackdropColor() end
+    function value:SetHeight() end
+    function value:SetVerticalScrollRange() end
+    function value:GetVerticalScroll() return 0 end
+    function value:SetVerticalScroll() end
+    function value:LockHighlight() end
+    function value:UnlockHighlight() end
+    function value:CreateFontString() return widget() end
+    return value
+  end
+  local overview = widget()
+  overview.metrics, overview.status = {}, widget()
+  for index = 1, 6 do overview.metrics[index] = { label = widget(), value = widget() } end
+  local asset_left = widget()
+  asset_left.headers, asset_left.rows, asset_left.scroll, asset_left.scroll_child = {}, {}, widget(), widget()
+  asset_left.columns = {}
+  for index = 1, 6 do asset_left.columns[index] = { x = 12 + (index - 1) * 80, width = 80 } end
+  local asset_right = widget()
+  asset_right.chart_range, asset_right.detail = widget(), widget()
+  asset_right.chart = { label = widget(), legend = widget(), hover = widget() }
+  local frame = {
+    asset_overview = overview, asset_left = asset_left, asset_right = asset_right,
+    recipe_container = widget(), filter = widget(), sort = widget(), investment = widget(), max_crafts = widget(), price_timestamp = widget(),
+    recipe_rows = {}, detail_container = widget(), tabs = {}, asset_tab = widget(),
+  }
+  local existing = { item_id = 1, name = "已有物品", quantity = 1, current_value = 100 }
+  local pending = { item_id = 2, name = "待扫描物品", quantity = 1, pricing_state = "unvalued" }
+  local model = { topbar = {}, characters = {
+    { owner_id = "main", owner_label = "主角色", expanded = true, preview = { total_value = 100 }, groups = {
+      { kind = "other", value = 100, items = { existing } },
+    }, unvalued_items = { pending } },
+  } }
+  local panel = Panel.new({ create_frame = function() return widget() end })
+  panel.ensure_frame = function() return frame end
+  panel:toggle_asset_group("main", "other")
+
+  panel:render_asset(model)
+  assert_equal(1, #model.characters[1].groups[1].items)
+  assert_equal(1, model.characters[1].groups[1].items[1].item_id)
+  assert_equal(4, #frame.asset_left.rows)
+  panel:render_asset(model)
+  assert_equal(1, #model.characters[1].groups[1].items)
+  assert_equal(4, #frame.asset_left.rows)
+end)
+
 test("tracks asset owner collapse and calculates nearest chart hover point", function()
   local panel = Panel.new({})
   local character = { owner_id = "alt", expanded = false }

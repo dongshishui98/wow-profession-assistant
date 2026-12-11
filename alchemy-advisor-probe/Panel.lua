@@ -939,9 +939,12 @@ function Panel:render_asset(model)
       if expanded then
         local groups = {}
         for _, group in ipairs(character.groups or {}) do groups[group.kind] = group end
-        if #(character.unvalued_items or {}) > 0 then
-          groups.other = groups.other or { kind = "other", items = {}, value = 0 }
-          for _, item in ipairs(character.unvalued_items) do groups.other.items[#groups.other.items + 1] = item end
+        local other = groups.other
+        if other or #(character.unvalued_items or {}) > 0 then
+          local other_items = {}
+          for _, item in ipairs(other and other.items or {}) do other_items[#other_items + 1] = item end
+          for _, item in ipairs(character.unvalued_items or {}) do other_items[#other_items + 1] = item end
+          groups.other = { kind = "other", value = other and other.value or 0, items = other_items }
         end
         for _, kind in ipairs({ "materials", "products", "consumables", "other" }) do
           local group = groups[kind]
