@@ -3594,6 +3594,26 @@ test("formats asset tab overview and unvalued items without treating missing pri
   assert_equal("待扫描", Panel.asset_item_line({ name = "未知药水", quantity = 1, pricing_state = "unvalued" }).price)
 end)
 
+test("builds a compact horizontal asset overview", function()
+  local metrics = Panel.asset_overview_metrics({
+    topbar = { total_asset_value = 123456, cash = 10000, auction_value = 20000, bags_value = 30000, bank_value = 40000, mail_value = 23456 },
+  })
+
+  assert_equal(6, #metrics)
+  assert_equal("总资产", metrics[1].label)
+  assert_equal("邮箱", metrics[6].label)
+end)
+
+test("formats an asset table row into aligned columns", function()
+  local row = Panel.asset_table_row({ item_id = 42, name = "梦叶草", quantity = 8, unit_price = 5320, current_value = 42560, auction_quantity = 2 }, {
+    [42] = { text = "▲1" },
+  })
+
+  assert_equal("梦叶草", row.name)
+  assert_equal("53s 20c", row.price)
+  assert_equal("▲1", row.trend)
+end)
+
 test("keeps the asset tab separate from profession selection and switches entry rendering", function()
   local rendered = {}
   local entry = Entry.new({ db = {}, panel = {

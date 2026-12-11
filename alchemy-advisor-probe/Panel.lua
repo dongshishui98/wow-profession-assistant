@@ -67,6 +67,19 @@ function Panel.asset_overview_lines(model)
   return lines
 end
 
+function Panel.asset_overview_metrics(model)
+  model = model or {}
+  local topbar = model.topbar or {}
+  return {
+    { label = "总资产", value = plain_money(topbar.total_asset_value) },
+    { label = "现金", value = plain_money(topbar.cash) },
+    { label = "在售", value = plain_money(topbar.auction_value) },
+    { label = "背包", value = plain_money(topbar.bags_value) },
+    { label = "银行", value = plain_money(topbar.bank_value) },
+    { label = "邮箱", value = plain_money(topbar.mail_value) },
+  }
+end
+
 function Panel.asset_item_line(item)
   item = item or {}
   return {
@@ -74,6 +87,15 @@ function Panel.asset_item_line(item)
     price = item.pricing_state == "unvalued" and "待扫描" or plain_money(item.unit_price),
     value = item.pricing_state == "unvalued" and "—" or plain_money(item.current_value),
     auctions = tostring(item.auction_quantity or 0),
+  }
+end
+
+function Panel.asset_table_row(item, trend_markers)
+  local line = Panel.asset_item_line(item)
+  local marker = trend_markers and trend_markers[item and item.item_id]
+  return {
+    name = line.name, quantity = line.quantity, price = line.price, value = line.value,
+    auctions = line.auctions, trend = marker and marker.text or "",
   }
 end
 
@@ -629,26 +651,75 @@ function Panel:ensure_asset_frames(frame)
   local create = self.environment.create_frame
   if type(create) ~= "function" then return end
   local overview = create("Frame", nil, frame, "BackdropTemplate")
-  overview:SetPoint("TOPLEFT", 14, -80); overview:SetSize(1092, 78)
-  overview:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
-  overview.lines = {}
-  for index = 1, 5 do
-    local text = overview:CreateFontString(nil, "OVERLAY", index == 1 and "GameFontHighlight" or "GameFontHighlightSmall")
-    text:SetPoint("TOPLEFT", 14, -8 - (index - 1) * 14); text:SetJustifyH("LEFT"); text:SetWidth(1060)
-    overview.lines[index] = text
+  overview:SetPoint("TOPLEFT", 14, -80); overview:SetSize(1092, 68)
+  overview:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+  overview:SetBackdropColor(.035, .024, .012, .94)
+  overview.metrics = {}
+  for index = 1, 6 do
+    local metric = create("Frame", nil, overview)
+    metric:SetSize(176, 36); metric:SetPoint("TOPLEFT", 16 + (index - 1) * 180, -8)
+    metric.label = metric:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    metric.label:SetPoint("TOPLEFT", 0, 0); metric.label:SetWidth(172); metric.label:SetJustifyH("LEFT")
+    metric.value = metric:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    metric.value:SetPoint("TOPLEFT", 0, -16); metric.value:SetWidth(172); metric.value:SetJustifyH("LEFT")
+    overview.metrics[index] = metric
   end
+  overview.status = overview:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  overview.status:SetPoint("BOTTOMLEFT", 16, 7); overview.status:SetWidth(1060); overview.status:SetJustifyH("LEFT")
   frame.asset_overview = overview
 
   local left = create("Frame", nil, frame, "BackdropTemplate")
-  left:SetPoint("TOPLEFT", 14, -166); left:SetSize(600, 524)
-  left:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+  left:SetPoint("TOPLEFT", 14, -156); left:SetSize(600, 534)
+  left:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
+  left:SetBackdropColor(.025, .016, .008, .96)
   local title = left:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  title:SetPoint("TOPLEFT", 12, -12); title:SetText("角色资产（数量 / 最低单价 / 货值 / 挂单）")
+  title:SetPoint("TOPLEFT", 12, -10); title:SetText("角色资产")
   left.title, left.rows = title, {}
+  left.headers = {}
+  local columns = {
+    { key = "name", label = "物品", x = 12, width = 190, justify = "LEFT" },
+    { key = "quantity", label = "数量", x = 202, width = 46 },
+    { key = "price", label = "最低单价", x = 248, width = 90 },
+    { key = "value", label = "货值", x = 338, width = 100 },
+    { key = "auctions", label = "挂单", x = 438, width = 46 },
+    { key = "trend", label = "趋势", x = 484, width = 58 },
+  }
+  left.columns = columns
+  for index, column in ipairs(columns) do
+    local header = create("Button", nil, left, "BackdropTemplate")
+    header:SetSize(column.width, 20); header:SetPoint("TOPLEFT", column.x, -30)
+    header.text = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    if type(header.text.SetAllPoints) == "function" then header.text:SetAllPoints()
+    else header.text:SetPoint("LEFT", 0, 0); header.text:SetWidth(column.width) end
+    header.text:SetJustifyH(column.justify or "RIGHT")
+    header:SetScript("OnClick", function()
+      self:toggle_asset_sort(column.key)
+      self:render_asset(self.asset_model)
+    end)
+    left.headers[index] = header
+  end
+  local scroll = create("ScrollFrame", nil, left, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 10, -54); scroll:SetPoint("BOTTOMRIGHT", -26, 12)
+  local content = create("Frame", nil, scroll)
+  content:SetSize(550, 1)
+  if type(content.SetClipsChildren) == "function" then content:SetClipsChildren(true) end
+  if type(scroll.SetScrollChild) == "function" then scroll:SetScrollChild(content) end
+  scroll.viewport_height = 468
+  scroll.content_height = 1
+  if type(scroll.EnableMouseWheel) == "function" then
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(widget, delta)
+      local current = type(widget.GetVerticalScroll) == "function" and widget:GetVerticalScroll() or 0
+      local maximum = math.max(0, (widget.content_height or 0) - (widget.viewport_height or 0))
+      local next_scroll = math.max(0, math.min(maximum, current - delta * 28))
+      if type(widget.SetVerticalScroll) == "function" then widget:SetVerticalScroll(next_scroll) end
+    end)
+  end
+  left.scroll, left.scroll_child = scroll, content
   frame.asset_left = left
 
   local right = create("Frame", nil, frame, "BackdropTemplate")
-  right:SetPoint("TOPLEFT", 628, -166); right:SetSize(478, 524)
+  right:SetPoint("TOPLEFT", 628, -156); right:SetSize(478, 534)
   right:SetBackdrop({ edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12 })
   local detail = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   detail:SetPoint("TOPLEFT", 14, -14); detail:SetWidth(360); detail:SetJustifyH("LEFT")
@@ -803,19 +874,39 @@ function Panel:render_asset(model)
   frame.detail_container:Hide()
   for _, tab in ipairs(frame.tabs) do tab:UnlockHighlight() end
   frame.asset_tab:LockHighlight()
-  local overview = Panel.asset_overview_lines(model)
-  for index, line in ipairs(frame.asset_overview.lines) do line:SetText(overview[index] or ""); if overview[index] then line:Show() else line:Hide() end end
-  local row_index, y = 0, -36
-  local function add_row(text, item, owner_id, muted)
+  local metrics = Panel.asset_overview_metrics(model)
+  for index, metric in ipairs(frame.asset_overview.metrics) do
+    local value = metrics[index]
+    metric.label:SetText(value and value.label or "")
+    metric.value:SetText(value and value.value or "")
+  end
+  local status = model.status == "unavailable" and "资产数据不可用：尚未读取到兼容的角色资产快照"
+    or model.status == "incompatible" and "资产数据不兼容：请更新依赖后重新扫描"
+    or model.status == "partial" and "资产数据不完整；请查看来源状态"
+    or ((model.topbar and model.topbar.unvalued and model.topbar.unvalued.kind_count or 0) > 0 and "待扫描物品归入“其他”分类" or "数据源：已同步")
+  frame.asset_overview.status:SetText(status)
+  for index, header in ipairs(frame.asset_left.headers) do
+    local column = frame.asset_left.columns[index]
+    local selected = column.key == self.asset_sort_column
+    header.text:SetText(column.label .. (selected and (self.asset_sort_descending and " ▼" or " ▲") or ""))
+    if type(header.text.SetTextColor) == "function" then header.text:SetTextColor(1, .78, .2) end
+  end
+  local row_index, y = 0, 0
+  local function add_row(values, action, muted, alternate)
     row_index = row_index + 1
     local row = frame.asset_left.rows[row_index]
     if not row then
-      row = self.environment.create_frame("Button", nil, frame.asset_left, "BackdropTemplate")
-      row:SetSize(576, 20); row:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
-      row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      row.text:SetPoint("LEFT", 4, 0); row.text:SetWidth(568); row.text:SetJustifyH("LEFT")
+      row = self.environment.create_frame("Button", nil, frame.asset_left.scroll_child, "BackdropTemplate")
+      row:SetSize(544, 20); row:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8" })
+      row.cells = {}
+      for cell_index, column in ipairs(frame.asset_left.columns) do
+        local cell = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        cell:SetPoint("LEFT", column.x - 12, 0); cell:SetWidth(column.width); cell:SetJustifyH(column.justify or "RIGHT")
+        row.cells[cell_index] = cell
+      end
       row:SetScript("OnClick", function(button)
-        if button.owner_id then self:toggle_asset_owner(button.owner_id)
+        if button.group_kind then self:toggle_asset_group(button.owner_id, button.group_kind)
+        elseif button.owner_id then self:toggle_asset_owner(button.owner_id)
         elseif button.item_id then
           self.asset_selected_item_id, self.asset_selected_override = button.item_id, button.asset_item
           if self.on_asset_item_selected then self.on_asset_item_selected(button.item_id) end
@@ -824,39 +915,55 @@ function Panel:render_asset(model)
       end)
       frame.asset_left.rows[row_index] = row
     end
-    row:ClearAllPoints(); row:SetPoint("TOPLEFT", 12, y); row.text:SetText(text); row.item_id, row.owner_id, row.asset_item = item and item.item_id or nil, owner_id, item
-    row:SetAlpha(muted and .62 or 1); row:Show(); y = y - 22
+    row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, y)
+    for index, cell in ipairs(row.cells) do cell:SetText(values[index] or "") end
+    row.item_id, row.asset_item = action and action.item_id or nil, action and action.item or nil
+    row.owner_id, row.group_kind = action and action.owner_id or nil, action and action.group_kind or nil
+    row:SetAlpha(muted and .62 or 1)
+    row:SetBackdropColor(0, 0, 0, alternate and .30 or .16)
+    row:Show(); y = y - 20
   end
   if model.status == "unavailable" or model.status == "incompatible" then
-    add_row("没有可安全显示的资产数据", nil, nil, true)
+    add_row({ "没有可安全显示的资产数据" }, nil, true)
   else
+    local trend_markers = self:asset_trend_markers(model.movers)
     for _, character in ipairs(model.characters or {}) do
       local expanded = self:asset_owner_expanded(character)
-      add_row((expanded and "▼ " or "▶ ") .. character.owner_label .. "  " .. plain_money(character.preview and character.preview.total_value), nil, character.owner_id)
+      add_row({ (expanded and "▼ " or "▶ ") .. character.owner_label, "", "", plain_money(character.preview and character.preview.total_value) }, { owner_id = character.owner_id }, false, row_index % 2 == 1)
       if expanded then
-        for _, group in ipairs(character.groups or {}) do
-          add_row("  " .. ({ materials = "材料", products = "制成品", consumables = "消耗品", other = "其他" })[group.kind] .. "：" .. plain_money(group.value), nil, nil, true)
-          for _, item in ipairs(group.items or {}) do
-            local line = Panel.asset_item_line(item)
-            add_row("    " .. line.name .. " ×" .. line.quantity .. "  " .. line.price .. "  " .. line.value .. "  挂单 " .. line.auctions, item)
-          end
-        end
+        local groups = {}
+        for _, group in ipairs(character.groups or {}) do groups[group.kind] = group end
         if #(character.unvalued_items or {}) > 0 then
-          add_row("  待扫描核心物品（展开后请完整扫描拍卖行）", nil, nil, true)
-          for _, item in ipairs(character.unvalued_items) do add_row("    " .. (item.name or "未知物品") .. " ×" .. tostring(item.quantity or 0) .. "  待扫描", item, nil, true) end
+          groups.other = groups.other or { kind = "other", items = {}, value = 0 }
+          for _, item in ipairs(character.unvalued_items) do groups.other.items[#groups.other.items + 1] = item end
+        end
+        for _, kind in ipairs({ "materials", "products", "consumables", "other" }) do
+          local group = groups[kind]
+          if group then
+            local group_open = self:asset_group_expanded(character.owner_id, kind)
+            local labels = { materials = "材料", products = "制成品", consumables = "消耗品", other = "其他" }
+            add_row({ "  " .. (group_open and "▼ " or "▶ ") .. labels[kind], "", "", plain_money(group.value) }, { owner_id = character.owner_id, group_kind = kind }, true, row_index % 2 == 1)
+            if group_open then
+              for _, item in ipairs(self:sorted_asset_items(group.items)) do
+                local line = Panel.asset_table_row(item, trend_markers)
+                add_row({ "    " .. line.name, line.quantity, line.price, line.value, line.auctions, line.trend }, { item_id = item.item_id, item = item }, item.pricing_state == "unvalued", row_index % 2 == 1)
+              end
+            end
+          end
         end
       end
     end
-    add_row("近7日涨幅前5（点击查看曲线）", nil, nil, true)
-    for _, mover in ipairs(model.movers and model.movers.gainers or {}) do
-      add_row("  ↑ " .. (mover.name or ("#" .. mover.item_id)) .. string.format(" +%.1f%%", mover.change_percent), mover)
-    end
-    add_row("近7日跌幅前5（点击查看曲线）", nil, nil, true)
-    for _, mover in ipairs(model.movers and model.movers.losers or {}) do
-      add_row("  ↓ " .. (mover.name or ("#" .. mover.item_id)) .. string.format(" %.1f%%", mover.change_percent), mover)
-    end
   end
   for index = row_index + 1, #frame.asset_left.rows do frame.asset_left.rows[index]:Hide() end
+  local content_height = math.max(1, row_index * 20)
+  local scroll = frame.asset_left.scroll
+  scroll.content_height = content_height
+  frame.asset_left.scroll_child:SetHeight(content_height)
+  local range = math.max(0, content_height - (scroll.viewport_height or 0))
+  if type(scroll.SetVerticalScrollRange) == "function" then scroll:SetVerticalScrollRange(range) end
+  if type(scroll.GetVerticalScroll) == "function" and type(scroll.SetVerticalScroll) == "function" then
+    scroll:SetVerticalScroll(math.max(0, math.min(range, scroll:GetVerticalScroll() or 0)))
+  end
   local item = self:asset_selected_item()
   if not item then
     frame.asset_right.detail:SetText("选择左侧物品以查看背包/银行/邮件/挂单来源与价格历史")
