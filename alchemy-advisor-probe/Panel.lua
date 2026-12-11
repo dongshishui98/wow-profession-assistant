@@ -82,6 +82,12 @@ end
 
 function Panel.asset_item_line(item)
   item = item or {}
+  if item.pricing_state == "excluded" then
+    return {
+      name = item.name or ("物品 #" .. tostring(item.item_id or "?")), quantity = tostring(item.quantity or 0),
+      price = "—", value = "—", auctions = "—",
+    }
+  end
   return {
     name = item.name or ("物品 #" .. tostring(item.item_id or "?")), quantity = tostring(item.quantity or 0),
     price = item.pricing_state == "unvalued" and "待扫描" or plain_money(item.unit_price),
@@ -889,7 +895,7 @@ function Panel:render_asset(model)
   local status = model.status == "unavailable" and "资产数据不可用：尚未读取到兼容的角色资产快照"
     or model.status == "incompatible" and "资产数据不兼容：请更新依赖后重新扫描"
     or model.status == "partial" and "资产数据不完整；请查看来源状态"
-    or ((model.topbar and model.topbar.unvalued and model.topbar.unvalued.kind_count or 0) > 0 and "待扫描物品归入“其他”分类" or "数据源：已同步")
+    or ((model.topbar and model.topbar.unvalued and model.topbar.unvalued.kind_count or 0) > 0 and "待扫描物品按类别显示" or "数据源：已同步")
   frame.asset_overview.status:SetText(status)
   for index, header in ipairs(frame.asset_left.headers) do
     local column = frame.asset_left.columns[index]
@@ -944,13 +950,6 @@ function Panel:render_asset(model)
       if expanded then
         local groups = {}
         for _, group in ipairs(character.groups or {}) do groups[group.kind] = group end
-        local other = groups.other
-        if other or #(character.unvalued_items or {}) > 0 then
-          local other_items = {}
-          for _, item in ipairs(other and other.items or {}) do other_items[#other_items + 1] = item end
-          for _, item in ipairs(character.unvalued_items or {}) do other_items[#other_items + 1] = item end
-          groups.other = { kind = "other", value = other and other.value or 0, items = other_items }
-        end
         for _, kind in ipairs({ "materials", "products", "consumables", "other" }) do
           local group = groups[kind]
           if group then

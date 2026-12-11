@@ -159,30 +159,35 @@ local function build_character(character, input, item_info, summary, histories)
   local groups = {}
   local unvalued_items = {}
   for _, row in pairs(by_id) do
-    local quote = quote_for(input.valuations, row.item_id)
-    local latest = AssetService.latest_price(histories[row.item_id])
-    if quote then
-      row.unit_price, row.pricing_state = quote.unit_price_copper, "latest"
-      row.last_updated = quote.collected_at or quote.captured_at or input.captured_at
-    elseif latest then
-      row.unit_price, row.pricing_state, row.last_updated = latest.price, "historical", latest.kind == "weekly_average" and latest.ended_at or latest.captured_at
-    elseif (row.auction_value or 0) > 0 then
-      row.pricing_state = "listing"
+    local valued = AssetService.is_valued_kind(row.kind)
+    local latest = valued and AssetService.latest_price(histories[row.item_id]) or nil
+    if not valued then
+      row.pricing_state = "excluded"
     else
-      row.pricing_state, row.last_updated = "unvalued", input.captured_at
+      local quote = quote_for(input.valuations, row.item_id)
+      if quote then
+        row.unit_price, row.pricing_state = quote.unit_price_copper, "latest"
+        row.last_updated = quote.collected_at or quote.captured_at or input.captured_at
+      elseif latest then
+        row.unit_price, row.pricing_state, row.last_updated = latest.price, "historical", latest.kind == "weekly_average" and latest.ended_at or latest.captured_at
+      elseif (row.auction_value or 0) > 0 then
+        row.pricing_state = "listing"
+      else
+        row.pricing_state, row.last_updated = "unvalued", input.captured_at
+      end
     end
     row.last_price = latest and latest.price or nil
-    row.current_value = (row.unit_price and row.physical_quantity * row.unit_price or 0) + (row.auction_value or 0)
-    local primary_history = copy_history(histories[row.item_id])
+    row.current_value = valued and ((row.unit_price and row.physical_quantity * row.unit_price or 0) + (row.auction_value or 0)) or 0
+    local primary_history = valued and copy_history(histories[row.item_id]) or { raw_points = {}, weekly_averages = {}, hover_points = {} }
     row.history = {
       primary = primary_history,
-      auctionator_reference = copy_reference_history((input.auctionator_history or {})[row.item_id]),
+      auctionator_reference = valued and copy_reference_history((input.auctionator_history or {})[row.item_id]) or { raw_points = {}, weekly_averages = {}, hover_points = {} },
       raw_points = primary_history.raw_points,
       weekly_averages = primary_history.weekly_averages,
       hover_points = primary_history.hover_points,
     }
     row.source_distribution = summary.item_sources[row.item_id] or row.source_distribution
-    if not row.unit_price and row.physical_quantity > 0 then
+    if valued and not row.unit_price and row.physical_quantity > 0 then
       local pending = {}
       for key, value in pairs(row) do pending[key] = value end
       pending.quantity, pending.auction_quantity, pending.auction_value, pending.current_value = row.physical_quantity, 0, 0, 0
@@ -193,13 +198,11 @@ local function build_character(character, input, item_info, summary, histories)
       end
       unvalued_items[#unvalued_items + 1] = pending
     end
-    if row.current_value > 0 then
-      groups[row.kind] = groups[row.kind] or { kind = row.kind, items = {}, value = 0, quantity = 0 }
-      local group = groups[row.kind]
-      group.items[#group.items + 1] = row
-      group.quantity = group.quantity + row.quantity
-      group.value = group.value + row.current_value
-    end
+    groups[row.kind] = groups[row.kind] or { kind = row.kind, items = {}, value = 0, quantity = 0 }
+    local group = groups[row.kind]
+    group.items[#group.items + 1] = row
+    group.quantity = group.quantity + row.quantity
+    group.value = group.value + row.current_value
   end
   local has_profession = current_profession_present(input.profession_snapshots, owner_id)
   local ordered_groups = {}
@@ -255,7 +258,11 @@ function AssetPageService.build_asset_page_model(input)
   }
   model.topbar.total_asset_value = summary.topbar.core_asset_value
   model.topbar.unvalued = { kind_count = #summary.unvalued_items, items = summary.unvalued_items }
-  for item_id, history in pairs(histories) do model.item_history[item_id] = copy_history(history) end
+  for item_id, history in pairs(histories) do
+    if AssetService.is_valued_kind(AssetService.classify_item(item_info[item_id] or { item_id = item_id })) then
+      model.item_history[item_id] = copy_history(history)
+    end
+  end
   for _, character in ipairs(characters) do model.characters[#model.characters + 1] = build_character(character, input, item_info, summary, histories) end
   table.sort(model.characters, function(left, right)
     if left.expanded ~= right.expanded then return left.expanded end
@@ -270,7 +277,7 @@ function AssetPageService.build_asset_page_model(input)
   local now = input.now or model.captured_at
   local material_histories = {}
   for item_id, history in pairs(histories) do
-    if AssetService.classify_item(item_info[item_id] or { item_id = item_id }) == "materials" then
+    if AssetService.is_valued_kind(AssetService.classify_item(item_info[item_id] or { item_id = item_id })) then
       material_histories[item_id] = history
     end
   end
@@ -282,11 +289,7 @@ function AssetPageService.build_asset_page_model(input)
       mover.name, mover.kind, mover.history, mover.rank = info.name, AssetService.classify_item(info), model.item_history[mover.item_id], rank
       result[#result + 1] = mover
     end
-    table.sort(result, function(left, right)
-      local left_material, right_material = left.kind == "materials", right.kind == "materials"
-      if left_material ~= right_material then return left_material end
-      return left.rank < right.rank
-    end)
+    table.sort(result, function(left, right) return left.rank < right.rank end)
     while #result > 5 do table.remove(result) end
     return result
   end

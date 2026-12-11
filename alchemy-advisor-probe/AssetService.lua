@@ -4,7 +4,6 @@ local CORE_KINDS = {
   materials = true,
   products = true,
   consumables = true,
-  other = true,
 }
 
 local PHYSICAL_SOURCES = { "bags", "character_bank", "mail" }
@@ -13,10 +12,15 @@ function AssetService.classify_item(info)
   if type(info) ~= "table" or info.tradable == false then return "ignored" end
   local class_name = info.item_class or info.class_name
   local subclass_name = info.item_subclass or info.subclass_name
-  if class_name == "Trade Goods" or subclass_name == "Tradeskill" then return "materials" end
-  if class_name == "Consumable" then return "consumables" end
-  if class_name == "Recipe" then return "products" end
+  if (class_name == "Trade Goods" or class_name == "商品" or subclass_name == "Tradeskill" or subclass_name == "商业技能")
+    and subclass_name ~= "Parts" and subclass_name ~= "零件" then return "materials" end
+  if class_name == "Consumable" or class_name == "消耗品" then return "consumables" end
+  if class_name == "Recipe" or class_name == "配方" then return "products" end
   return "other"
+end
+
+function AssetService.is_valued_kind(kind)
+  return CORE_KINDS[kind] == true
 end
 
 local function sorted_values(values, less)
@@ -379,7 +383,7 @@ function AssetService.build_summary(input)
     for _, listing in ipairs(source_entries(sources.auctions)) do
       local item_id, quantity = listing and listing.item_id, listing and listing.quantity
       local buyout = listing and listing.buyout_total
-      if is_positive_finite(buyout) then
+      if AssetService.is_valued_kind(AssetService.classify_item(get_item(item_id))) and is_positive_finite(buyout) then
         summary.topbar.auction_value = safe_add(summary.topbar.auction_value, buyout)
         if type(item_id) == "number" and is_positive_finite(quantity) then
           record_source(item_id, owner_id, "auctions", quantity, buyout)

@@ -101,16 +101,20 @@ test("reports both sources as available when both add-ons are loaded", function(
   assert_equal("ok", result.alaTradeSkill.status)
 end)
 
-test("classifies tradable core asset kinds and ignores nontradable items", function()
+test("classifies localized tradable core asset kinds and keeps trade parts as other", function()
   assert_equal("materials", AssetService.classify_item({ item_id = 1, class_name = "Trade Goods", tradable = true }))
   assert_equal("materials", AssetService.classify_item({ item_id = 2, subclass_name = "Tradeskill", tradable = true }))
   assert_equal("consumables", AssetService.classify_item({ item_id = 3, class_name = "Consumable", tradable = true }))
   assert_equal("products", AssetService.classify_item({ item_id = 4, class_name = "Recipe", tradable = true }))
   assert_equal("other", AssetService.classify_item({ item_id = 5, class_name = "Armor", tradable = true }))
   assert_equal("ignored", AssetService.classify_item({ item_id = 6, class_name = "Armor", tradable = false }))
+  assert_equal("materials", AssetService.classify_item({ item_id = 7, class_name = "商品", tradable = true }))
+  assert_equal("consumables", AssetService.classify_item({ item_id = 8, class_name = "消耗品", tradable = true }))
+  assert_equal("products", AssetService.classify_item({ item_id = 9, class_name = "配方", tradable = true }))
+  assert_equal("other", AssetService.classify_item({ item_id = 10, class_name = "商品", subclass_name = "零件", tradable = true }))
 end)
 
-test("classifies normalized item classes and prices every tradable asset item", function()
+test("classifies normalized item classes and prices only valued asset items", function()
   local snapshots = { characters = {
     main = { bags = {
       { item_id = 101, quantity = 2, item_class = "Trade Goods" },
@@ -124,8 +128,7 @@ test("classifies normalized item classes and prices every tradable asset item", 
 
   local item_ids = Entry.asset_item_ids(snapshots)
   assert_equal(101, item_ids[1])
-  assert_equal(102, item_ids[2])
-  assert_equal(nil, item_ids[3])
+  assert_equal(nil, item_ids[2])
 end)
 
 test("prefers normalized item class fields over conflicting legacy fields", function()
@@ -136,18 +139,17 @@ end)
 test("collects sorted unique tradable asset ids across every price source", function()
   local item_ids = Entry.asset_item_ids({ characters = {
     main = {
-      bags = { { item_id = 20 }, { item_id = 2 }, { item_id = 0 } },
-      bank = { { item_id = 9 }, { item_id = 20 }, { item_id = -4 } },
-      mail = { { item_id = 3, tradable = false }, { item_id = 9 } },
-      auctions = { { item_id = 7 }, { item_id = 2 } },
+      bags = { { item_id = 20, class_name = "Trade Goods" }, { item_id = 2, class_name = "Consumable" }, { item_id = 0 } },
+      bank = { { item_id = 9, class_name = "Recipe" }, { item_id = 20, class_name = "Trade Goods" }, { item_id = -4 } },
+      mail = { { item_id = 3, tradable = false, class_name = "Trade Goods" }, { item_id = 9, class_name = "Recipe" } },
+      auctions = { { item_id = 7, class_name = "Armor" }, { item_id = 2, class_name = "Consumable" } },
     },
   } })
 
   assert_equal(2, item_ids[1])
-  assert_equal(7, item_ids[2])
-  assert_equal(9, item_ids[3])
-  assert_equal(20, item_ids[4])
-  assert_equal(nil, item_ids[5])
+  assert_equal(9, item_ids[2])
+  assert_equal(20, item_ids[3])
+  assert_equal(nil, item_ids[4])
 end)
 
 test("records distinct recent market scans and replaces a duplicate timestamp", function()
@@ -370,18 +372,16 @@ test("builds an asset summary with core values, coverage, and item source distri
   assert_equal(16, summary.topbar.mail_value)
   assert_equal(316, summary.topbar.core_asset_value)
   assert_equal(2, summary.topbar.estimated_kind_count)
-  assert_equal(4, summary.topbar.core_kind_count)
+  assert_equal(3, summary.topbar.core_kind_count)
   assert_equal(2, summary.coverage.estimated_kind_count)
-  assert_equal(4, summary.coverage.core_kind_count)
+  assert_equal(3, summary.coverage.core_kind_count)
   assert_equal(5, summary.characters[1].categories.materials.quantity)
   assert_equal(50, summary.characters[1].categories.materials.value)
   assert_equal(1, summary.characters[1].categories.products.quantity)
   assert_equal(0, summary.characters[1].categories.products.value)
-  assert_equal(2, #summary.unvalued_items)
+  assert_equal(1, #summary.unvalued_items)
   assert_equal(300, summary.unvalued_items[1].item_id)
   assert_equal(1, summary.unvalued_items[1].quantity)
-  assert_equal(400, summary.unvalued_items[2].item_id)
-  assert_equal(9, summary.unvalued_items[2].quantity)
   assert_equal(6, summary.item_sources[100].bags.quantity)
   assert_equal(3, summary.item_sources[100].character_bank.quantity)
   assert_equal(4, summary.item_sources[100].characters.alt.bags.quantity)
@@ -3119,7 +3119,7 @@ test("caps investment plans and defaults the panel to investment profit", functi
   assert_equal("invalid_max_crafts", entry:set_panel_max_crafts(0).status)
 end)
 
-test("values other assets from live prices or history and keeps unpriced assets pending", function()
+test("keeps other assets browseable without valuing or scanning them", function()
   local model = AssetPageService.build_asset_page_model({
     current_owner_id = "main", now = 1000,
     snapshots = { status = "partial", captured_at = 999, characters = {
@@ -3136,16 +3136,44 @@ test("values other assets from live prices or history and keeps unpriced assets 
     },
   })
 
-  assert_equal(47, model.topbar.total_asset_value)
-  assert_equal(47, model.topbar.bags_value)
-  assert_equal(3, model.topbar.core_kind_count)
-  assert_equal(2, model.topbar.estimated_kind_count)
-  assert_equal(1, model.topbar.unvalued.kind_count)
-  assert_equal(303, model.topbar.unvalued.items[1].item_id)
+  assert_equal(0, model.topbar.total_asset_value)
+  assert_equal(0, model.topbar.bags_value)
+  assert_equal(0, model.topbar.core_kind_count)
+  assert_equal(0, model.topbar.estimated_kind_count)
+  assert_equal(0, model.topbar.unvalued.kind_count)
   assert_equal("other", model.characters[1].groups[1].kind)
-  assert_equal("historical", model.characters[1].groups[1].items[1].pricing_state)
-  assert_equal("latest", model.characters[1].groups[1].items[2].pricing_state)
-  assert_equal("unvalued", model.characters[1].unvalued_items[1].pricing_state)
+  assert_equal(3, #model.characters[1].groups[1].items)
+  assert_equal("excluded", model.characters[1].groups[1].items[1].pricing_state)
+  assert_equal(nil, model.characters[1].groups[1].items[1].unit_price)
+  assert_equal(0, model.characters[1].groups[1].items[1].current_value)
+end)
+
+test("groups Chinese item classes and calculates movers across every valued category", function()
+  local day = 24 * 60 * 60
+  local model = AssetPageService.build_asset_page_model({
+    current_owner_id = "main", now = 2 * day,
+    snapshots = { status = "partial", characters = {
+      main = { owner_id = "main", owner_label = "主号", bags = {
+        { item_id = 3601, quantity = 2, name = "中文草药", item_class = "商品", tradable = true },
+        { item_id = 3602, quantity = 1, name = "中文药水", item_class = "消耗品", tradable = true },
+        { item_id = 3603, quantity = 1, name = "中文配方", item_class = "配方", tradable = true },
+      } },
+    } },
+    valuations = {
+      [3601] = { status = "ok", unit_price_copper = 20 },
+      [3602] = { status = "ok", unit_price_copper = 30 },
+      [3603] = { status = "ok", unit_price_copper = 40 },
+    },
+    asset_market_history = {
+      [3601] = { { kind = "scan", captured_at = day, price = 10 }, { kind = "scan", captured_at = 2 * day, price = 20 } },
+      [3602] = { { kind = "scan", captured_at = day, price = 10 }, { kind = "scan", captured_at = 2 * day, price = 30 } },
+    },
+  })
+
+  assert_equal("materials", model.characters[1].groups[1].kind)
+  assert_equal("products", model.characters[1].groups[2].kind)
+  assert_equal("consumables", model.characters[1].groups[3].kind)
+  assert_equal(3602, model.movers.gainers[1].item_id)
 end)
 
 test("preserves canonical snapshot item classes for material grouping and movers", function()
@@ -3169,19 +3197,19 @@ test("preserves canonical snapshot item classes for material grouping and movers
   assert_equal("materials", model.movers.gainers[1].kind)
 end)
 
-test("uses actual listing buyouts for character previews without hiding unpriced physical stock", function()
+test("uses actual listing buyouts for valued character stock without hiding unpriced physical stock", function()
   local model = AssetPageService.build_asset_page_model({
     current_owner_id = "main", now = 1000,
     snapshots = { status = "partial", captured_at = 999, characters = {
       main = { owner_id = "main", owner_label = "主号", cash_copper = 10, mail_cash_copper = 7,
         bags = {
-          { item_id = 401, quantity = 2, name = "已估价装备", class_name = "Armor", tradable = true },
-          { item_id = 403, quantity = 4, name = "待扫描混合装备", class_name = "Armor", tradable = true },
+          { item_id = 401, quantity = 2, name = "已估价材料", class_name = "Trade Goods", tradable = true },
+          { item_id = 403, quantity = 4, name = "待扫描材料", class_name = "Trade Goods", tradable = true },
         },
         auctions = {
-          { item_id = 401, quantity = 5, buyout_total = 100, name = "已估价装备", class_name = "Armor", tradable = true },
-          { item_id = 402, quantity = 3, buyout_total = 60, name = "仅挂单装备", class_name = "Armor", tradable = true },
-          { item_id = 403, quantity = 2, buyout_total = 30, name = "待扫描混合装备", class_name = "Armor", tradable = true },
+          { item_id = 401, quantity = 5, buyout_total = 100, name = "已估价材料", class_name = "Trade Goods", tradable = true },
+          { item_id = 402, quantity = 3, buyout_total = 60, name = "仅挂单材料", class_name = "Trade Goods", tradable = true },
+          { item_id = 403, quantity = 2, buyout_total = 30, name = "待扫描材料", class_name = "Trade Goods", tradable = true },
         },
       },
     } },
@@ -3224,13 +3252,14 @@ test("builds an asset page with current character first, grouped priorities, and
   assert_equal(80, model.topbar.auction_value)
   assert_equal(50, model.topbar.bags_value + model.topbar.bank_value)
   assert_equal(0, model.topbar.mail_value)
-  assert_equal(2, model.topbar.unvalued.kind_count)
+  assert_equal(1, model.topbar.unvalued.kind_count)
   assert_equal("main", model.characters[1].owner_id)
   assert_equal(true, model.characters[1].expanded)
   assert_equal(false, model.characters[2].expanded)
   assert_equal("materials", model.characters[1].groups[1].kind)
   assert_equal(true, model.characters[1].groups[1].profession_priority)
-  assert_equal(3, model.characters[2].unvalued_items[1].item_id)
+  assert_equal("other", model.characters[2].groups[1].kind)
+  assert_equal(0, #model.characters[2].unvalued_items)
   assert_equal(2, model.characters[1].unvalued_items[1].item_id)
   assert_equal(1, model.characters[1].unvalued_items[1].quantity)
   assert_equal(4, model.characters[1].groups[1].items[1].auction_quantity)
@@ -3238,7 +3267,7 @@ test("builds an asset page with current character first, grouped priorities, and
   assert_equal("unvalued", model.characters[1].unvalued_items[1].pricing_state)
 end)
 
-test("exposes market history and material-prioritized movers without requiring live snapshots", function()
+test("exposes market history and valued-category movers without requiring live snapshots", function()
   local model = AssetPageService.build_asset_page_model({
     current_owner_id = "main", now = 8 * 24 * 60 * 60,
     snapshots = { status = "partial", characters = {} },
@@ -3269,8 +3298,8 @@ test("exposes market history and material-prioritized movers without requiring l
     },
   })
 
-  assert_equal(1, model.movers.gainers[1].item_id)
-  assert_equal(1, #model.movers.gainers)
+  assert_equal(2, model.movers.gainers[1].item_id)
+  assert_equal(2, #model.movers.gainers)
   assert_equal(3, model.movers.losers[1].item_id)
   assert_equal(2, #model.item_history[1].raw_points)
   assert_equal("scan", model.item_history[1].raw_points[1].kind)
@@ -3290,6 +3319,14 @@ test("entry builds the asset page model from live snapshots and saved market his
     get_money = function() return 10 end,
     print = function() end,
   })
+  entry.adapter.read_account_asset_snapshots = function()
+    return { status = "partial", characters = {
+      main = { owner_id = "main", owner_label = "主号", cash_copper = 10, bags = {
+        { item_id = 1, quantity = 1, class_name = "Trade Goods", tradable = true },
+      } },
+    } }
+  end
+  entry.adapter.read_auctionator_prices = function() return {} end
 
   local model = entry:build_asset_page_model()
 
@@ -3541,7 +3578,7 @@ test("keeps account asset totals stable across owners without double-counting ca
   assert_equal(1, historical_alt_mail.source_distribution.characters["Player-alt"].mail.quantity)
 end)
 
-test("entry prices every tradable asset item for page and completed full-scan history", function()
+test("entry prices only valued asset categories for page and completed full-scan history", function()
   local entry = Entry.new({ db = {}, now = function() return 10 end, print = function() end })
   local requested = {}
   entry.adapter.read_account_asset_snapshots = function()
@@ -3566,11 +3603,11 @@ test("entry prices every tradable asset item for page and completed full-scan hi
   for _, item_ids in ipairs(requested) do
     assert_equal(10, item_ids[1])
     assert_equal(20, item_ids[2])
-    assert_equal(30, item_ids[3])
+    assert_equal(nil, item_ids[3])
   end
 end)
 
-test("entry prices tradable other assets and records no unrelated history without prices", function()
+test("entry does not query prices for excluded other assets", function()
   local db = {}
   local entry = Entry.new({ db = db, now = function() return 10 end, print = function() end })
   local requested = {}
@@ -3593,8 +3630,7 @@ test("entry prices tradable other assets and records no unrelated history withou
   assert_equal(2, #requested)
   for _, item_ids in ipairs(requested) do
     assert_equal("table", type(item_ids))
-    assert_equal(30, item_ids[1])
-    assert_equal(nil, item_ids[2])
+    assert_equal(nil, item_ids[1])
   end
   assert_equal(nil, db.asset_market_history)
 end)
@@ -3639,6 +3675,14 @@ test("formats an asset table row into aligned columns", function()
   assert_equal("53s 20c", row.price)
   assert_equal("▲1", row.trend)
   assert_equal(.2, row.trend_color[1])
+end)
+
+test("formats excluded other assets without a price, value, or auction estimate", function()
+  local row = Panel.asset_table_row({ item_id = 6217, name = "铜棒", quantity = 1, pricing_state = "excluded", auction_quantity = 2 })
+
+  assert_equal("—", row.price)
+  assert_equal("—", row.value)
+  assert_equal("—", row.auctions)
 end)
 
 test("keeps the asset tab separate from profession selection and switches entry rendering", function()
@@ -3753,12 +3797,12 @@ test("does not append unvalued assets into the rendered model on repeat", functi
   panel:render_asset(model)
   assert_equal(1, #model.characters[1].groups[1].items)
   assert_equal(1, model.characters[1].groups[1].items[1].item_id)
-  assert_equal(4, #frame.asset_left.rows)
+  assert_equal(3, #frame.asset_left.rows)
   assert_equal(.2, frame.asset_left.rows[3].cells[6].color[1])
   model.movers = {}
   panel:render_asset(model)
   assert_equal(1, #model.characters[1].groups[1].items)
-  assert_equal(4, #frame.asset_left.rows)
+  assert_equal(3, #frame.asset_left.rows)
   assert_equal(1, frame.asset_left.rows[3].cells[6].color[1])
 end)
 
