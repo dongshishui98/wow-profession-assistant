@@ -2811,6 +2811,32 @@ test("normalizes current and cached characters into account asset snapshots", fu
   assert_equal(77, result.characters["Player-alt"].last_updated)
 end)
 
+test("keeps Syndicator bank tabs with empty slots separate from bags", function()
+  local result = Adapter.new({
+    db = { syndicator_owner_links = {
+      ["Player-alt"] = { owner_id = "Player-alt", owner_label = "小号-无限", syndicator_owner = "小号-无限" },
+    } },
+    get_player_identity = function() return { full_name = "主号", realm = "无限", guid = "Player-main" } end,
+    syndicator = { API = {
+      GetAllCharacters = function() return { "小号-无限" } end,
+      GetByCharacterFullName = function()
+        return {
+          bags = { { { itemID = 3819, itemCount = 2 } } },
+          bankTabs = { { slots = { {}, { itemID = 3372, itemCount = 7 }, {} } } },
+        }
+      end,
+    } },
+  }):read_account_asset_snapshots()
+
+  local alt = result.characters["Player-alt"]
+  assert_equal("available", alt.availability.bags)
+  assert_equal("available", alt.availability.bank)
+  assert_equal(3819, alt.bags[1].item_id)
+  assert_equal(2, alt.bags[1].quantity)
+  assert_equal(3372, alt.bank[1].item_id)
+  assert_equal(7, alt.bank[1].quantity)
+end)
+
 test("merges live linked cache and saved account asset sources by GUID", function()
   local result = Adapter.new({
     db = {

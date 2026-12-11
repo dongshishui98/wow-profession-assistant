@@ -575,10 +575,12 @@ local function append_asset_container_items(environment, destination, containers
     local slots = container.itemID ~= nil and { container } or container.slots or container
     if type(slots) ~= "table" then return false end
     for _, item in pairs(slots) do
-      if type(item) == "table" and next(item) ~= nil then
-        local normalized = asset_item_metadata(environment, item)
-        if not normalized then return false end
-        destination[#destination + 1] = normalized
+      if type(item) == "table" then
+        if next(item) ~= nil then
+          local normalized = asset_item_metadata(environment, item)
+          if not normalized then return false end
+          destination[#destination + 1] = normalized
+        end
       elseif item ~= nil then
         return false
       end
