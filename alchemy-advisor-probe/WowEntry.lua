@@ -88,6 +88,13 @@ function Entry:build_asset_page_model()
     profession_snapshots = db.profession_snapshots,
     now = now,
   })
+  for _, character in ipairs(model.characters or {}) do
+    for _, group in ipairs(character.groups or {}) do
+      for _, item in ipairs(group.items or {}) do
+        item.icon = self.adapter:read_item_icon(item.item_id)
+      end
+    end
+  end
   model.page = "assets"
   model.chart_now = now
   self.asset_history_last_model = model

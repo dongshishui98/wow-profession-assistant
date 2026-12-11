@@ -100,7 +100,7 @@ function Panel.asset_table_row(item, trend_markers)
   local line = Panel.asset_item_line(item)
   local marker = trend_markers and trend_markers[item and item.item_id]
   return {
-    name = line.name, quantity = line.quantity, price = line.price, value = line.value,
+    name = line.name, icon = item and item.icon, quantity = line.quantity, price = line.price, value = line.value,
     auctions = line.auctions, trend = marker and marker.text or "", trend_color = marker and marker.color,
   }
 end
@@ -913,8 +913,14 @@ function Panel:render_asset(model)
       row.cells = {}
       for cell_index, column in ipairs(frame.asset_left.columns) do
         local cell = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        cell:SetPoint("LEFT", column.x - 12, 0); cell:SetWidth(column.width); cell:SetJustifyH(column.justify or "RIGHT")
+        local left, width = column.x - 12, column.width
+        if column.key == "name" then left, width = left + 22, width - 22 end
+        cell:SetPoint("LEFT", left, 0); cell:SetWidth(width); cell:SetJustifyH(column.justify or "RIGHT")
         row.cells[cell_index] = cell
+      end
+      if type(row.CreateTexture) == "function" then
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(18, 18); row.icon:SetPoint("LEFT", 2, 0)
       end
       row:SetScript("OnClick", function(button)
         if button.group_kind then self:toggle_asset_group(button.owner_id, button.group_kind)
@@ -929,6 +935,15 @@ function Panel:render_asset(model)
     end
     row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, y)
     for index, cell in ipairs(row.cells) do cell:SetText(values[index] or "") end
+    if row.icon then
+      local icon = action and action.item and action.item.icon
+      if action and action.item_id then
+        row.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        row.icon:Show()
+      else
+        row.icon:Hide()
+      end
+    end
     if type(row.cells[6].SetTextColor) == "function" then
       local color = values.trend_color
       if color then row.cells[6]:SetTextColor(color[1], color[2], color[3])

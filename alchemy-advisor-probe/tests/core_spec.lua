@@ -3327,12 +3327,14 @@ test("entry builds the asset page model from live snapshots and saved market his
     } }
   end
   entry.adapter.read_auctionator_prices = function() return {} end
+  entry.adapter.read_item_icon = function(_, item_id) return item_id == 1 and 4321 or nil end
 
   local model = entry:build_asset_page_model()
 
   assert_equal("main", model.characters[1].owner_id)
   assert_equal(10, model.topbar.cash)
   assert_equal(2, #model.item_history[1].raw_points)
+  assert_equal(4321, model.characters[1].groups[1].items[1].icon)
 end)
 
 test("keeps Auctionator reference history separate from primary asset history and valuation", function()
@@ -3667,7 +3669,7 @@ test("builds a compact horizontal asset overview", function()
 end)
 
 test("formats an asset table row into aligned columns", function()
-  local row = Panel.asset_table_row({ item_id = 42, name = "梦叶草", quantity = 8, unit_price = 5320, current_value = 42560, auction_quantity = 2 }, {
+  local row = Panel.asset_table_row({ item_id = 42, name = "梦叶草", icon = 5678, quantity = 8, unit_price = 5320, current_value = 42560, auction_quantity = 2 }, {
     [42] = { text = "▲1", color = { .2, 1, .4 } },
   })
 
@@ -3675,6 +3677,7 @@ test("formats an asset table row into aligned columns", function()
   assert_equal("53s 20c", row.price)
   assert_equal("▲1", row.trend)
   assert_equal(.2, row.trend_color[1])
+  assert_equal(5678, row.icon)
 end)
 
 test("formats excluded other assets without a price, value, or auction estimate", function()
