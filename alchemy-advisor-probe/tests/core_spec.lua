@@ -2173,14 +2173,14 @@ test("keeps market cost independent from account inventory", function()
   assert_equal(6400, model.recipes[1].market.profit)
 end)
 
-test("calculates purchasable crafts using linked inventory before budget", function()
+test("calculates investment crafts from full market material cost, not account inventory", function()
   local plan = Core.build_investment_plan({ output_count = 1, materials = { { item_id = 3819, quantity = 2 } } },
     { [3819] = { quantity = 3 } }, { [3819] = { status = "ok", unit_price_copper = 10000 } },
     { status = "ok", unit_price_copper = 30000 }, 20000)
 
-  assert_equal(2, plan.craft_count)
-  assert_equal(10000, plan.purchase_cost)
-  assert_equal(47000, plan.net_profit)
+  assert_equal(1, plan.craft_count)
+  assert_equal(20000, plan.purchase_cost)
+  assert_equal(8500, plan.net_profit)
 end)
 
 test("marks the crafting panel recipe market incomplete without all prices", function()

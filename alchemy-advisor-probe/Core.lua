@@ -479,8 +479,7 @@ function Core.build_investment_plan(recipe, pool_items, prices, product_price, b
     for _, material in ipairs(recipe.materials or {}) do
       local price = prices[material.item_id]
       if not price or price.status ~= "ok" then return nil end
-      local available = ((pool_items[material.item_id] or {}).quantity or 0)
-      total = total + math.max(material.quantity * crafts - available, 0) * price.unit_price_copper
+      total = total + material.quantity * crafts * price.unit_price_copper
     end
     return total
   end
