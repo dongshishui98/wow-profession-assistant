@@ -15,22 +15,35 @@ function Panel.material_scroll_top(detail_height)
   return -14 - (detail_height or 0) - 10
 end
 
-local function money(value)
+function Panel.money(value)
   value = value or 0
   local sign = value < 0 and "-" or ""
   value = math.abs(value)
+  local gold_value = math.floor(value / 10000)
   local gold = "|TInterface\\MoneyFrame\\UI-GoldIcon:12:12:0:0|t"
   local silver = "|TInterface\\MoneyFrame\\UI-SilverIcon:12:12:0:0|t"
   local copper = "|TInterface\\MoneyFrame\\UI-CopperIcon:12:12:0:0|t"
-  return sign .. string.format("%d%s %d%s %d%s", math.floor(value / 10000), gold, math.floor(value / 100) % 100, silver, value % 100, copper)
+  local parts = {}
+  if gold_value > 0 or value == 0 then parts[#parts + 1] = gold_value .. gold end
+  parts[#parts + 1] = (math.floor(value / 100) % 100) .. silver
+  parts[#parts + 1] = (value % 100) .. copper
+  return sign .. table.concat(parts, " ")
 end
 
-local function plain_money(value)
+function Panel.plain_money(value)
   value = value or 0
   local sign = value < 0 and "-" or ""
   value = math.abs(value)
-  return sign .. string.format("%dg %ds %dc", math.floor(value / 10000), math.floor(value / 100) % 100, value % 100)
+  local gold_value = math.floor(value / 10000)
+  local parts = {}
+  if gold_value > 0 or value == 0 then parts[#parts + 1] = gold_value .. "g" end
+  parts[#parts + 1] = (math.floor(value / 100) % 100) .. "s"
+  parts[#parts + 1] = (value % 100) .. "c"
+  return sign .. table.concat(parts, " ")
 end
+
+local money = Panel.money
+local plain_money = Panel.plain_money
 
 function Panel.format_timestamp(value)
   if type(value) ~= "number" then return "—" end

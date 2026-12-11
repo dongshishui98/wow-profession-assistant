@@ -3573,6 +3573,14 @@ test("entry prices tradable other assets and records no unrelated history withou
   assert_equal(nil, db.asset_market_history)
 end)
 
+test("formats sub-gold and zero money values without a leading zero gold", function()
+  assert_equal("53s 20c", Panel.plain_money(5320))
+  assert_equal("0g 0s 0c", Panel.plain_money(0))
+  assert_equal("-53s 20c", Panel.plain_money(-5320))
+  assert_equal(false, Panel.money(5320):find("UI-GoldIcon", 1, true) ~= nil)
+  assert_equal(true, Panel.money(0):find("UI-GoldIcon", 1, true) ~= nil)
+end)
+
 test("formats asset tab overview and unvalued items without treating missing prices as zero", function()
   local overview = Panel.asset_overview_lines({
     status = "partial",
