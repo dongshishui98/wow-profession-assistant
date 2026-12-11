@@ -95,7 +95,7 @@ function Panel.asset_table_row(item, trend_markers)
   local marker = trend_markers and trend_markers[item and item.item_id]
   return {
     name = line.name, quantity = line.quantity, price = line.price, value = line.value,
-    auctions = line.auctions, trend = marker and marker.text or "",
+    auctions = line.auctions, trend = marker and marker.text or "", trend_color = marker and marker.color,
   }
 end
 
@@ -400,8 +400,8 @@ function Panel:asset_trend_markers(movers)
       end
     end
   end
-  add(movers.gainers, "▲", "|cff33ff66", false, 1)
-  add(movers.losers, "▼", "|cffff5555", true, -1)
+  add(movers.gainers, "▲", { .2, 1, .4 }, false, 1)
+  add(movers.losers, "▼", { 1, .33, .33 }, true, -1)
   return markers
 end
 
@@ -923,6 +923,11 @@ function Panel:render_asset(model)
     end
     row:ClearAllPoints(); row:SetPoint("TOPLEFT", 0, y)
     for index, cell in ipairs(row.cells) do cell:SetText(values[index] or "") end
+    if type(row.cells[6].SetTextColor) == "function" then
+      local color = values.trend_color
+      if color then row.cells[6]:SetTextColor(color[1], color[2], color[3])
+      else row.cells[6]:SetTextColor(1, 1, 1) end
+    end
     row.item_id, row.asset_item = action and action.item_id or nil, action and action.item or nil
     row.owner_id, row.group_kind = action and action.owner_id or nil, action and action.group_kind or nil
     row:SetAlpha(muted and .62 or 1)
@@ -955,7 +960,9 @@ function Panel:render_asset(model)
             if group_open then
               for _, item in ipairs(self:sorted_asset_items(group.items)) do
                 local line = Panel.asset_table_row(item, trend_markers)
-                add_row({ "    " .. line.name, line.quantity, line.price, line.value, line.auctions, line.trend }, { item_id = item.item_id, item = item }, item.pricing_state == "unvalued", row_index % 2 == 1)
+                local values = { "    " .. line.name, line.quantity, line.price, line.value, line.auctions, line.trend }
+                values.trend_color = line.trend_color
+                add_row(values, { item_id = item.item_id, item = item }, item.pricing_state == "unvalued", row_index % 2 == 1)
               end
             end
           end

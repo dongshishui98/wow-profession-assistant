@@ -3606,12 +3606,13 @@ end)
 
 test("formats an asset table row into aligned columns", function()
   local row = Panel.asset_table_row({ item_id = 42, name = "梦叶草", quantity = 8, unit_price = 5320, current_value = 42560, auction_quantity = 2 }, {
-    [42] = { text = "▲1" },
+    [42] = { text = "▲1", color = { .2, 1, .4 } },
   })
 
   assert_equal("梦叶草", row.name)
   assert_equal("53s 20c", row.price)
   assert_equal("▲1", row.trend)
+  assert_equal(.2, row.trend_color[1])
 end)
 
 test("keeps the asset tab separate from profession selection and switches entry rendering", function()
@@ -3687,6 +3688,7 @@ test("does not append unvalued assets into the rendered model on repeat", functi
     function value:ClearAllPoints() end
     function value:SetAlpha() end
     function value:SetBackdropColor() end
+    function value:SetTextColor(red, green, blue) self.color = { red, green, blue } end
     function value:SetHeight() end
     function value:SetVerticalScrollRange() end
     function value:GetVerticalScroll() return 0 end
@@ -3713,7 +3715,7 @@ test("does not append unvalued assets into the rendered model on repeat", functi
   }
   local existing = { item_id = 1, name = "已有物品", quantity = 1, current_value = 100 }
   local pending = { item_id = 2, name = "待扫描物品", quantity = 1, pricing_state = "unvalued" }
-  local model = { topbar = {}, characters = {
+  local model = { topbar = {}, movers = { gainers = { { item_id = 1, rank = 1 } } }, characters = {
     { owner_id = "main", owner_label = "主角色", expanded = true, preview = { total_value = 100 }, groups = {
       { kind = "other", value = 100, items = { existing } },
     }, unvalued_items = { pending } },
@@ -3726,9 +3728,12 @@ test("does not append unvalued assets into the rendered model on repeat", functi
   assert_equal(1, #model.characters[1].groups[1].items)
   assert_equal(1, model.characters[1].groups[1].items[1].item_id)
   assert_equal(4, #frame.asset_left.rows)
+  assert_equal(.2, frame.asset_left.rows[3].cells[6].color[1])
+  model.movers = {}
   panel:render_asset(model)
   assert_equal(1, #model.characters[1].groups[1].items)
   assert_equal(4, #frame.asset_left.rows)
+  assert_equal(1, frame.asset_left.rows[3].cells[6].color[1])
 end)
 
 test("tracks asset owner collapse and calculates nearest chart hover point", function()
