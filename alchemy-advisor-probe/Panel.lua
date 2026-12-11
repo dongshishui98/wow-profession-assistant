@@ -605,8 +605,15 @@ function Panel:ensure_frame()
   frame.detail_container = right
   local decrease = create("Button", nil, right, "UIPanelButtonTemplate")
   decrease:SetSize(24, 22); decrease:SetPoint("TOPRIGHT", -86, -12); decrease:SetText("-")
-  local craftCount = right:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  craftCount:SetPoint("TOPRIGHT", -48, -16); craftCount:SetWidth(24); craftCount:SetJustifyH("CENTER")
+  local craftCount = create("EditBox", nil, right, "InputBoxTemplate")
+  craftCount:SetSize(36, 20); craftCount:SetPoint("TOPRIGHT", -48, -13); craftCount:SetAutoFocus(false); craftCount:SetNumeric(true)
+  craftCount:SetScript("OnEnterPressed", function(box)
+    local quantity = tonumber(box:GetText())
+    if quantity and quantity >= 1 and quantity % 1 == 0 and self.on_craft_count_changed then
+      self.on_craft_count_changed(quantity)
+    end
+    box:ClearFocus()
+  end)
   local increase = create("Button", nil, right, "UIPanelButtonTemplate")
   increase:SetSize(24, 22); increase:SetPoint("TOPRIGHT", -16, -12); increase:SetText("+")
   decrease:SetScript("OnClick", function()

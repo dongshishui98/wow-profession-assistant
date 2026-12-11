@@ -1930,6 +1930,62 @@ test("defines the taller stacked crafting panel layout", function()
   assert_equal("Interface\\Buttons\\WHITE8X8", Panel.layout.background_texture)
 end)
 
+local function make_craft_count_detail_panel()
+  local function widget()
+    local value = { scripts = {} }
+    function value:SetSize() end
+    function value:SetFrameStrata() end
+    function value:SetPoint() end
+    function value:SetMovable() end
+    function value:EnableMouse() end
+    function value:RegisterForDrag() end
+    function value:SetScript(event, handler) self.scripts[event] = handler end
+    function value:SetBackdrop() end
+    function value:SetBackdropColor() end
+    function value:SetText(text) self.text = text end
+    function value:GetText() return self.text end
+    function value:SetAutoFocus() end
+    function value:SetNumeric(enabled) self.numeric = enabled end
+    function value:SetWidth() end
+    function value:SetJustifyH() end
+    function value:SetTextColor() end
+    function value:SetScrollChild() end
+    function value:CreateFontString() return widget() end
+    function value:CreateTexture() return widget() end
+    function value:Hide() end
+    function value:Show() end
+    function value:ClearFocus() self.focus_cleared = true end
+    return value
+  end
+  local panel = Panel.new({ create_frame = function() return widget() end })
+  return panel, panel:ensure_frame()
+end
+
+test("submits a positive craft count from the detail input", function()
+  local panel, frame = make_craft_count_detail_panel()
+  local submitted = nil
+  panel.on_craft_count_changed = function(value) submitted = value end
+
+  frame.craft_count:SetText("27")
+  frame.craft_count.scripts.OnEnterPressed(frame.craft_count)
+
+  assert_equal(27, submitted)
+  assert_equal(true, frame.craft_count.numeric)
+  assert_equal(true, frame.craft_count.focus_cleared)
+end)
+
+test("does not submit an invalid craft count from the detail input", function()
+  local panel, frame = make_craft_count_detail_panel()
+  local submitted = nil
+  panel.on_craft_count_changed = function(value) submitted = value end
+
+  frame.craft_count:SetText("0")
+  frame.craft_count.scripts.OnEnterPressed(frame.craft_count)
+
+  assert_equal(nil, submitted)
+  assert_equal(true, frame.craft_count.focus_cleared)
+end)
+
 test("reports a linked inventory preview without collecting inventory", function()
   local lines = {}
   local entry = Entry.new({
