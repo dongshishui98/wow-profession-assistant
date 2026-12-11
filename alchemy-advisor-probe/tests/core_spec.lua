@@ -3628,6 +3628,39 @@ test("tracks asset owner collapse and calculates nearest chart hover point", fun
   assert_equal(30, point.price)
 end)
 
+test("sorts one asset category by the selected column and maps top movers to markers", function()
+  local panel = Panel.new({})
+  local items = {
+    { item_id = 1, name = "暮色草", quantity = 2, unit_price = 40, current_value = 80, auction_quantity = 1 },
+    { item_id = 2, name = "奥术水晶", quantity = 1, unit_price = 100, current_value = 100, auction_quantity = 0 },
+  }
+
+  local by_value = panel:sorted_asset_items(items)
+  assert_equal(2, by_value[1].item_id)
+  assert_equal(1, by_value[2].item_id)
+
+  panel:toggle_asset_sort("name")
+  local by_name = panel:sorted_asset_items(items)
+  assert_equal(2, by_name[1].item_id)
+  assert_equal(1, by_name[2].item_id)
+
+  local markers = panel:asset_trend_markers({
+    gainers = { { item_id = 2, rank = 1 } },
+    losers = { { item_id = 1, rank = 2 } },
+  })
+  assert_equal("▲1", markers[2].text)
+  assert_equal("▼2", markers[1].text)
+end)
+
+test("defaults core categories open and other categories closed", function()
+  local panel = Panel.new({})
+
+  assert_equal(true, panel:asset_group_expanded("main", "materials"))
+  assert_equal(true, panel:asset_group_expanded("main", "products"))
+  assert_equal(true, panel:asset_group_expanded("main", "consumables"))
+  assert_equal(false, panel:asset_group_expanded("main", "other"))
+end)
+
 test("builds a ninety-day asset chart with separated raw and weekly points and gap-aware segments", function()
   local day = 24 * 60 * 60
   local chart = Panel.asset_chart_geometry({

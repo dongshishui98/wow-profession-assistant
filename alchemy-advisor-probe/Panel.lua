@@ -270,7 +270,10 @@ local function market_value(recipe, key)
 end
 
 function Panel.new(environment)
-  return setmetatable({ environment = environment, craft_count = 1, expanded_source_kinds = {}, asset_expanded_owners = {} }, Panel)
+  return setmetatable({
+    environment = environment, craft_count = 1, expanded_source_kinds = {}, asset_expanded_owners = {},
+    asset_expanded_groups = {}, asset_sort_column = "value", asset_sort_descending = true,
+  }, Panel)
 end
 
 function Panel:toggle_asset_chart_range()
@@ -293,6 +296,86 @@ function Panel:toggle_asset_owner(owner_id)
     if character.owner_id == owner_id then current = self:asset_owner_expanded(character); break end
   end
   self.asset_expanded_owners[owner_id] = not current
+end
+
+local ASSET_DEFAULT_OPEN_GROUPS = { materials = true, products = true, consumables = true }
+local ASSET_SORT_COLUMNS = { name = true, quantity = true, price = true, value = true, auctions = true }
+
+local function finite_asset_number(value)
+  value = tonumber(value)
+  if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then return nil end
+  return value
+end
+
+function Panel:asset_group_expanded(owner_id, kind)
+  if owner_id == nil or kind == nil then return false end
+  local groups = self.asset_expanded_groups[owner_id]
+  local override = groups and groups[kind]
+  if override == nil then return ASSET_DEFAULT_OPEN_GROUPS[kind] == true end
+  return override == true
+end
+
+function Panel:toggle_asset_group(owner_id, kind)
+  if owner_id == nil or kind == nil then return end
+  local groups = self.asset_expanded_groups[owner_id]
+  if not groups then
+    groups = {}
+    self.asset_expanded_groups[owner_id] = groups
+  end
+  groups[kind] = not self:asset_group_expanded(owner_id, kind)
+end
+
+function Panel:toggle_asset_sort(column)
+  if not ASSET_SORT_COLUMNS[column] then return end
+  if self.asset_sort_column == column then
+    self.asset_sort_descending = not self.asset_sort_descending
+  else
+    self.asset_sort_column = column
+    self.asset_sort_descending = column ~= "name"
+  end
+end
+
+function Panel:sorted_asset_items(items)
+  local sorted = {}
+  for _, item in ipairs(items or {}) do
+    if type(item) == "table" then sorted[#sorted + 1] = item end
+  end
+  local column = ASSET_SORT_COLUMNS[self.asset_sort_column] and self.asset_sort_column or "value"
+  local descending = self.asset_sort_descending == true
+  local function value_for(item)
+    if column == "name" then return string.lower(tostring(item.name or "")) end
+    if column == "price" then return finite_asset_number(item.unit_price) or 0 end
+    if column == "auctions" then return finite_asset_number(item.auction_quantity) or 0 end
+    if column == "quantity" then return finite_asset_number(item.quantity) or 0 end
+    return finite_asset_number(item.current_value) or 0
+  end
+  table.sort(sorted, function(left, right)
+    local left_value, right_value = value_for(left), value_for(right)
+    if left_value ~= right_value then
+      return descending and left_value > right_value or left_value < right_value
+    end
+    local left_id, right_id = finite_asset_number(left.item_id) or 0, finite_asset_number(right.item_id) or 0
+    return left_id < right_id
+  end)
+  return sorted
+end
+
+function Panel:asset_trend_markers(movers)
+  local markers = {}
+  movers = movers or {}
+  local function add(rows, text, color, skip_existing)
+    for index, mover in ipairs(rows or {}) do
+      if index > 5 then break end
+      local item_id = type(mover) == "table" and finite_asset_number(mover.item_id) or nil
+      if item_id and (not skip_existing or markers[item_id] == nil) then
+        local rank = finite_asset_number(mover.rank) or index
+        markers[item_id] = { text = text .. tostring(rank), color = color }
+      end
+    end
+  end
+  add(movers.gainers, "▲", "|cff33ff66")
+  add(movers.losers, "▼", "|cffff5555", true)
+  return markers
 end
 
 function Panel.source_container(panel_frame)
