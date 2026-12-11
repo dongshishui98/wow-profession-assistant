@@ -352,7 +352,8 @@ function Panel:sorted_asset_items(items)
   table.sort(sorted, function(left, right)
     local left_value, right_value = value_for(left), value_for(right)
     if left_value ~= right_value then
-      return descending and left_value > right_value or left_value < right_value
+      if descending then return left_value > right_value end
+      return left_value < right_value
     end
     local left_id, right_id = finite_asset_number(left.item_id) or 0, finite_asset_number(right.item_id) or 0
     return left_id < right_id

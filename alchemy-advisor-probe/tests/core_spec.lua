@@ -3652,6 +3652,27 @@ test("sorts one asset category by the selected column and maps top movers to mar
   assert_equal("▼2", markers[1].text)
 end)
 
+test("sorts asset values descending and reverses names after a second selection", function()
+  local panel = Panel.new({})
+  local items = {
+    { item_id = 1, name = "Alpha", current_value = 20 },
+    { item_id = 2, name = "Bravo", current_value = 30 },
+    { item_id = 3, name = "Charlie", current_value = 10 },
+  }
+
+  local by_value = panel:sorted_asset_items(items)
+  assert_equal(2, by_value[1].item_id)
+  assert_equal(1, by_value[2].item_id)
+  assert_equal(3, by_value[3].item_id)
+
+  panel:toggle_asset_sort("name")
+  panel:toggle_asset_sort("name")
+  local by_name_descending = panel:sorted_asset_items(items)
+  assert_equal(3, by_name_descending[1].item_id)
+  assert_equal(2, by_name_descending[2].item_id)
+  assert_equal(1, by_name_descending[3].item_id)
+end)
+
 test("defaults core categories open and other categories closed", function()
   local panel = Panel.new({})
 
