@@ -346,6 +346,7 @@ function Adapter:read_auctionator_history(item_id, callback)
   local auctionator = self.environment.auctionator
   local utilities = auctionator and auctionator.Utilities
   local database = auctionator and auctionator.Database
+  local scan_day_zero = tonumber(auctionator and auctionator.Constants and auctionator.Constants.SCAN_DAY_0) or 1577836800
   local get_item_link = self.environment.get_item_link
   if type(utilities) ~= "table" or type(utilities.DBKeyFromLink) ~= "function"
     or type(database) ~= "table" or type(database.GetPriceHistory) ~= "function"
@@ -382,7 +383,7 @@ function Adapter:read_auctionator_history(item_id, callback)
         if not finite_positive(price) then price = row and row.maxSeen end
         if valid_raw_day(raw_day) and finite_positive(price) and points_by_day[raw_day] == nil then
           points_by_day[raw_day] = {
-            timestamp = raw_day * 24 * 60 * 60,
+            timestamp = scan_day_zero + raw_day * 24 * 60 * 60,
             price = price,
             kind = "auctionator_reference",
             source = "auctionator_history_reference",

@@ -972,6 +972,7 @@ test("normalizes Auctionator price history through its read-only internal APIs",
   local adapter = Adapter.new({
     get_item_link = function(item_id) return item_id == 3819 and "item:3819" end,
     auctionator = {
+      Constants = { SCAN_DAY_0 = 1577836800 },
       Utilities = {
         DBKeyFromLink = function(link, callback)
           assert_equal("item:3819", link)
@@ -983,8 +984,8 @@ test("normalizes Auctionator price history through its read-only internal APIs",
         GetPriceHistory = function(_, db_key)
           assert_equal("item:3819", db_key)
           return {
-            { rawDay = 20001, minSeen = 0, maxSeen = 456, available = 8 },
-            { rawDay = 20000, minSeen = 123, maxSeen = 999, available = 8 },
+            { rawDay = 2, minSeen = 0, maxSeen = 456, available = 8 },
+            { rawDay = 1, minSeen = 123, maxSeen = 999, available = 8 },
           }
         end,
       },
@@ -999,7 +1000,7 @@ test("normalizes Auctionator price history through its read-only internal APIs",
   assert_equal(1, callback_count)
   assert_equal("ok", result.status)
   assert_equal(2, #result.points)
-  assert_equal(20000 * 24 * 60 * 60, result.points[1].timestamp)
+  assert_equal(1577836800 + 1 * 24 * 60 * 60, result.points[1].timestamp)
   assert_equal(123, result.points[1].price)
   assert_equal("auctionator_reference", result.points[1].kind)
   assert_equal("auctionator_history_reference", result.points[1].source)
@@ -1056,14 +1057,14 @@ test("filters non-finite prices and malformed Auctionator history days", functio
       Database = {
         GetPriceHistory = function()
           return {
-            { rawDay = 19999, minSeen = math.huge },
-            { rawDay = 20000.5, minSeen = 20 },
+            { rawDay = 3, minSeen = math.huge },
+            { rawDay = 1.5, minSeen = 20 },
             { rawDay = math.huge, minSeen = 30 },
             { rawDay = -math.huge, minSeen = 40 },
             { rawDay = 0 / 0, minSeen = 50 },
-            { rawDay = 20001, minSeen = 0 / 0, maxSeen = math.huge },
-            { rawDay = 20002, minSeen = 0 / 0, maxSeen = 456 },
-            { rawDay = 20000, minSeen = 123 },
+            { rawDay = 3, minSeen = 0 / 0, maxSeen = math.huge },
+            { rawDay = 2, minSeen = 0 / 0, maxSeen = 456 },
+            { rawDay = 1, minSeen = 123 },
           }
         end,
       },
@@ -1072,9 +1073,9 @@ test("filters non-finite prices and malformed Auctionator history days", functio
 
   assert_equal("ok", result.status)
   assert_equal(2, #result.points)
-  assert_equal(20000 * 24 * 60 * 60, result.points[1].timestamp)
+  assert_equal(1577836800 + 1 * 24 * 60 * 60, result.points[1].timestamp)
   assert_equal(123, result.points[1].price)
-  assert_equal(20002 * 24 * 60 * 60, result.points[2].timestamp)
+  assert_equal(1577836800 + 2 * 24 * 60 * 60, result.points[2].timestamp)
   assert_equal(456, result.points[2].price)
 end)
 
