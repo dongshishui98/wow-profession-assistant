@@ -1,0 +1,19 @@
+## Interface: 16001
+## Title: 专业加工助手
+## Notes: Read-only compatibility probe for Auctionator and AlaTradeSkill.
+## Notes-zhCN: Auctionator 与 AlaTradeSkill 的只读兼容性探针。
+## Author: Codex
+## Version: 0.1.0
+## OptionalDeps: Auctionator, alaTradeSkill, Syndicator
+## SavedVariables: AlchemyAdvisorProbeDB
+
+Core.lua
+AssetService.lua
+AssetPageService.lua
+ProfessionRegistry.lua
+ProfessionService.lua
+RecipeSourceService.lua
+WowAdapter.lua
+Panel.lua
+WowEntry.lua
+Addon.lua
